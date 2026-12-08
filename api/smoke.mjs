@@ -923,11 +923,21 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.deepEqual(await json(api + '/v1/workspace/deployment', { headers: alice.headers }), { state: 'current' });
   await complete('Bob unaffected by Alice edit', await mappedStart(bobPrivate), 'approved-workspace-b', bobPrivate);
   await complete('Team unaffected by Alice edit', await mappedStart(teamHeaders), 'approved-workspace-team', teamHeaders);
+  const bobSessionPage = await bobContext.newPage();
+  const bobHome = api + '/w/' + bob.identity.workspace.id;
+  await bobSessionPage.goto(bobHome, { waitUntil: 'domcontentloaded' });
+  await bobSessionPage.locator('#workspace-name').filter({ hasText: bob.identity.workspace.name }).waitFor();
+  await bobSessionPage.locator('#recent-runs').waitFor();
   const revokedStudioSession = await bobContext.request.post(hitly + '/api/session/sign-out', {
     headers: { origin: hitly }, data: {},
   });
   assert.equal(revokedStudioSession.status(), 200);
   assert.equal((await bobContext.request.get(studioB + definitionPath)).status(), 401);
+  await bobSessionPage.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await bobSessionPage.getByRole('link', { name: 'Sign in with HITLy' }).waitFor();
+  assert.equal(await bobSessionPage.locator('#workspace-home').isVisible(), false);
+  assert.equal(await bobSessionPage.locator('#recent-runs').isVisible(), false);
+  assert.equal(bobSessionPage.url(), bobHome);
 
   console.log('Checking live Infisical credentials for personal and team workspaces');
   // Give Bob and the team their own real HITLy projects, rather than sharing
@@ -936,6 +946,10 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
     headers: { origin: hitly }, data: { email: 'ci-bob@example.com', password: bob.password },
   });
   assert.ok(bobAgain.ok(), 'Bob signs in for credential tests');
+  await bobSessionPage.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await bobSessionPage.locator('#workspace-name').filter({ hasText: bob.identity.workspace.name }).waitFor();
+  assert.equal(bobSessionPage.url(), bobHome);
+  await bobSessionPage.close();
   const bobAgainToken = bobAgain.headers()['set-auth-token'] ?? (await bobAgain.json()).token;
   assert.ok(bobAgainToken);
   const bobVaultHeaders = { authorization: 'Bearer ' + bobAgainToken, 'x-hitly-workspace-id': bob.identity.workspace.id };

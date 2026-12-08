@@ -42,6 +42,17 @@ export function runPath(workspaceId, workflowId) {
   return workspacePath(workspaceId) + '/runs/' + workflowId;
 }
 
+export function sameSessionContext(previous, current) {
+  return previous?.kind === 'user' && current?.kind === 'user' &&
+    previous.id === current.id && previous.name === current.name &&
+    previous.workspace?.id === current.workspace?.id &&
+    previous.workspace?.name === current.workspace?.name &&
+    previous.workspace?.role === current.workspace?.role &&
+    previous.executionNamespace === current.executionNamespace &&
+    previous.workspaceExecution === current.workspaceExecution &&
+    previous.studioUrl === current.studioUrl;
+}
+
 async function getJson(url, options) {
   const response = await fetch(url, { cache: 'no-store', ...options });
   const data = await response.json().catch(() => null);
@@ -83,7 +94,7 @@ function setup() {
   const requestedRun = runFromPath(window.location.pathname);
   const explicitHome = window.location.pathname === '/' || Boolean(requestedWorkspace && !requestedRun && !window.location.pathname.replace(/\/$/, '').endsWith('/workflows'));
   find('retry-sign-in').addEventListener('click', () => window.location.reload());
-  find('account-link').href = hitly;
+  find('account-link').href = joinedUrl(hitly, 'settings/account');
   find('workspace-switch').href = joinedUrl(hitly, 'inbox');
   const picker = find('workspace-picker');
   picker.addEventListener('change', () => { if (picker.value) window.location.assign(workspacePath(picker.value)); });
@@ -105,6 +116,10 @@ function setup() {
   let pending;
   let activeRun;
   let starting = false;
+  let currentIdentity;
+  let anonymous = false;
+  let sessionReady = false;
+  let rechecking = false;
 
   const fieldValues = () => readFields(controls.map(([name, type, control]) => [name, type, control.value]));
 
@@ -184,7 +199,7 @@ function setup() {
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (!selection || starting) return;
+    if (!selection || starting || rechecking) return;
     let body;
     try {
       body = JSON.stringify(rawMode.checked ? JSON.parse(rawInput.value) : fieldValues());
@@ -326,6 +341,7 @@ function setup() {
       find('identity').textContent = `Signed in as ${identity.name}`;
       if (!identity.workspace) throw new Error('No authorized workspace.');
       if (requestedWorkspace && identity.workspace.id !== requestedWorkspace) throw new Error('Workspace access denied.');
+      currentIdentity = identity;
       workspaceId = identity.workspace.id;
       workspaceMode = identity.workspaceExecution;
       find('temporal-link').hidden = workspaceMode;
@@ -338,10 +354,13 @@ function setup() {
         const inbox = new URL(joinedUrl(hitly, 'inbox'));
         inbox.searchParams.set('workspaceId', workspaceId);
         find('approvals-card').href = inbox.href;
+        find('workspace-switch').href = inbox.href;
+        find('workspace-switch').textContent = 'Manage this workspace in HITLy';
         find('approvals-card').hidden = false;
         find('workspace-home').hidden = false;
         find('openapi-link').hidden = true;
         find('page-title').textContent = explicitHome ? identity.workspace.name : 'Workflows';
+        if (explicitHome) find('page-description').textContent = 'Choose a workspace tool or resume one of your recent executions.';
         document.title = (explicitHome ? identity.workspace.name : 'Workflows · ' + identity.workspace.name) + ' · Hoverseer';
         // A bookmark retains its workspace even if HITLy's shared cookie changes.
         if (!requestedWorkspace) window.history.replaceState(null, '', workspacePath(workspaceId, !explicitHome) + window.location.search);
@@ -371,6 +390,7 @@ function setup() {
       }
       if (requestedRun) {
         find('page-title').textContent = 'Run details';
+        find('page-description').textContent = 'Follow this execution in your workspace.';
         find('run-title').textContent = 'Workflow execution';
         find('run-status').textContent = 'Checking run status…';
         find('run').hidden = false;
@@ -382,15 +402,45 @@ function setup() {
       }
     } catch (error) {
       find('identity').textContent = error.message;
-      find('sign-in').hidden = error.status !== 401;
+      anonymous = error.status === 401;
+      find('sign-in').hidden = !anonymous;
       find('workspace-error').hidden = error.status === 401;
       if (error.status === 403) {
         find('workspace-context').hidden = false;
         find('workspace-name').textContent = 'Workspace unavailable';
         void loadWorkspaces();
       }
+    } finally {
+      sessionReady = true;
     }
   }
+
+  // Native HITLy login/logout remains the sole session lifecycle. On returning
+  // from its tab, refresh only if identity, permissions or provisioning changed.
+  // Normal tab changes must not discard unsaved inputs.
+  async function recheckSession() {
+    if (!sessionReady || rechecking || (!currentIdentity && !anonymous)) return;
+    rechecking = true;
+    try {
+      const target = requestedWorkspace ?? workspaceId;
+      const identity = await getJson('/v1/me', target ? { headers: { 'x-hitly-workspace-id': target } } : undefined);
+      if (anonymous || !sameSessionContext(currentIdentity, identity)) {
+        activeRun?.abort();
+        window.location.reload();
+      }
+    } catch (error) {
+      if (currentIdentity || (anonymous && error.status === 403)) {
+        activeRun?.abort();
+        window.location.reload();
+      }
+    } finally {
+      rechecking = false;
+    }
+  }
+  window.addEventListener('focus', () => void recheckSession());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void recheckSession();
+  });
 
   // A return from HITLy via browser history must not display a stale workspace.
   window.addEventListener('pageshow', event => { if (event.persisted) window.location.reload(); });
