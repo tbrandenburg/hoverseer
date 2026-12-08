@@ -8,6 +8,7 @@ usage() {
 Usage
   ./hoverseer init
   ./hoverseer docker up|configure|reload|stop
+  ./hoverseer docker workspace add WORKSPACE_ID
   ./hoverseer docker configure|reload WORKSPACE_NAMESPACE
   ./hoverseer kubernetes build|up|configure|reload|forward
   ./hoverseer docker|kubernetes start WORKFLOW_TYPE JSON [--task-queue QUEUE]
@@ -226,6 +227,31 @@ import_workflow() {
 }
 
 case "$backend:$action" in
+  docker:workspace)
+    require_env
+    if [[ $# != 4 || $3 != add || ! $4 =~ ^ws_[0-9a-f]{32}$ ]]; then
+      usage; exit 2
+    fi
+    if [[ -n ${HOVERSEER_WORKSPACE_NAMESPACES:-} ]] || grep -q '^HOVERSEER_WORKSPACE_NAMESPACES=.' .env; then
+      printf '%s\n' 'Legacy workspace deployment detected; no automatic migration.' >&2
+      exit 2
+    fi
+    umask 077
+    mkdir -p .workspaces
+    if ! mkdir .workspaces/.provision-lock; then
+      printf '%s\n' 'Workspace provisioning is already running (or left a stale lock).' >&2
+      exit 2
+    fi
+    trap 'rmdir .workspaces/.provision-lock' EXIT
+    printf '%s' 'HITLy owner email: ' >&2
+    read -r email
+    printf '%s' 'HITLy owner password: ' >&2
+    read -rs password
+    printf '\n' >&2
+    printf '%s\n%s\n' "$email" "$password" | node deploy/provision-workspace.mjs "$4"
+    unset email password
+    docker_compose up -d --build
+    ;;
   docker:up)
     require_env
     docker_compose up -d --build

@@ -1,0 +1,34 @@
+--- /dev/null
++++ b/apps/app/app/api/v1/projects/[id]/binding/route.ts
+@@ -0,0 +1,31 @@
++import { NextResponse } from 'next/server'
++import { authenticateProjectKey } from '@/lib/approvals'
++import { isWellFormedApiKey } from '@/lib/keys'
++import { applyFailedAuthLimit, applyRestLimit, apiKeyRestSubject } from '@/lib/rest-limit'
++import { decodeTenantJson } from '@/lib/tenant-crypto'
++import { withTenant } from '@/lib/tenant'
++
++// Hoverseer compatibility route: prove the binding without exposing project secrets.
++export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
++  const { id } = await context.params
++  const key = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? ''
++  const authn = isWellFormedApiKey(key) ? await authenticateProjectKey(key, id) : null
++  if (!authn) {
++    return await applyFailedAuthLimit(request) ??
++      NextResponse.json({ error: 'Invalid API key or project' }, { status: 401 })
++  }
++  const limited = await applyRestLimit('read', apiKeyRestSubject(key))
++  if (limited) return limited
++  const project = authn.project
++  return withTenant(project.workspaceId, async () => {
++    const credentials = await decodeTenantJson(project.workspaceId, project.credentials)
++    return NextResponse.json({
++      projectId: project.id,
++      workspaceId: project.workspaceId,
++      plugin: project.plugin,
++      status: project.status,
++      namespace: credentials.namespace ?? null,
++      address: credentials.address ?? null,
++    }, { headers: { 'Cache-Control': 'no-store' } })
++  })
++}

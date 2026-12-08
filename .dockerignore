@@ -3,7 +3,7 @@
 !deploy/images/
 !deploy/images/*.Dockerfile
 !deploy/hitly/
-!deploy/hitly/provisioning.patch
+!deploy/hitly/*.patch
 !gateway/
 !gateway/server.mjs
 !gateway/openapi.json
