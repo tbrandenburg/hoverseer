@@ -24,13 +24,22 @@ export function supportsFields(schema) {
 }
 
 export function workspaceFromPath(pathname) {
-  const match = /^\/w\/([A-Za-z0-9_-]{1,80})(?:\/workflows)?\/?$/.exec(pathname);
+  const match = /^\/w\/([A-Za-z0-9_-]{1,80})(?:\/workflows|\/runs\/hoverseer-[a-f0-9]{48})?\/?$/.exec(pathname);
   return match?.[1] ?? null;
 }
 
 export function workspacePath(id, workflows = false) {
   if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(id)) throw new Error('Invalid workspace ID');
   return '/w/' + id + (workflows ? '/workflows' : '');
+}
+
+export function runFromPath(pathname) {
+  return /^\/w\/[A-Za-z0-9_-]{1,80}\/runs\/(hoverseer-[a-f0-9]{48})\/?$/.exec(pathname)?.[1] ?? null;
+}
+
+export function runPath(workspaceId, workflowId) {
+  if (typeof workflowId !== 'string' || !/^hoverseer-[a-f0-9]{48}$/.test(workflowId)) throw Error('Invalid run ID');
+  return workspacePath(workspaceId) + '/runs/' + workflowId;
 }
 
 async function getJson(url, options) {
@@ -71,7 +80,8 @@ function setup() {
   const find = id => document.getElementById(id);
   const { hitly, studio, temporal, namespace } = document.body.dataset;
   const requestedWorkspace = workspaceFromPath(window.location.pathname);
-  const explicitHome = window.location.pathname === '/' || Boolean(requestedWorkspace && !window.location.pathname.replace(/\/$/, '').endsWith('/workflows'));
+  const requestedRun = runFromPath(window.location.pathname);
+  const explicitHome = window.location.pathname === '/' || Boolean(requestedWorkspace && !requestedRun && !window.location.pathname.replace(/\/$/, '').endsWith('/workflows'));
   find('retry-sign-in').addEventListener('click', () => window.location.reload());
   find('account-link').href = hitly;
   find('workspace-switch').href = joinedUrl(hitly, 'inbox');
@@ -151,6 +161,8 @@ function setup() {
       const info = await getJson(run.statusUrl, { signal, headers: { 'x-hitly-workspace-id': workspaceId } });
       if (signal.aborted) return;
       find('run-status').textContent = info.status;
+      if (requestedRun) find('run-title').textContent = info.workflow;
+      find('run-id').textContent = info.workflowId;
       if (Object.hasOwn(info, 'result')) {
         const result = find('run-result');
         result.textContent = JSON.stringify(info.result, null, 2);
@@ -162,7 +174,11 @@ function setup() {
         }, 2000);
       }
     } catch (error) {
-      if (!signal.aborted) find('run-status').textContent = error.message;
+      if (!signal.aborted) {
+        find('run-status').textContent = error.message;
+        find('run-result').textContent = '';
+        find('run-result').hidden = true;
+      }
     }
   }
 
@@ -199,6 +215,8 @@ function setup() {
       find('run-title').textContent = workflow.title;
       find('run-status').textContent = 'Checking run status…';
       find('run-id').textContent = run.workflowId;
+      find('run-permalink').href = runPath(workspaceId, run.workflowId);
+      find('run-permalink').hidden = false;
       if (!workspaceMode) {
         const path = [executionNamespace, run.workflowId, run.runId].map(encodeURIComponent);
         find('run-link').href = joinedUrl(temporal, `namespaces/${path[0]}/workflows/${path[1]}/${path[2]}/history`);
@@ -311,7 +329,14 @@ function setup() {
         find('studio-card').hidden = false;
       }
       if (workspaceMode) find('workspace-home').hidden = false;
-      if (!explicitHome || !workspaceMode) {
+      if (requestedRun) {
+        find('page-title').textContent = 'Run details';
+        find('run-title').textContent = 'Workflow execution';
+        find('run-status').textContent = 'Checking run status…';
+        find('run').hidden = false;
+        activeRun = new AbortController();
+        void poll({ statusUrl: '/v1/runs/' + requestedRun }, activeRun.signal);
+      } else if (!explicitHome || !workspaceMode) {
         find('workspace').hidden = false;
         await loadCatalog();
       }

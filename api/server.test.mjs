@@ -6,7 +6,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { WorkflowExecutionAlreadyStartedError } from '@temporalio/client';
 import { buildServer } from './server.mjs';
-import { readFields, supportsFields, workspaceFromPath, workspacePath } from './workflows-ui/app.mjs';
+import { readFields, supportsFields, workspaceFromPath, workspacePath, runFromPath, runPath } from './workflows-ui/app.mjs';
 
 const storageDir = fileURLToPath(new URL('../workflows', import.meta.url));
 const defaultCatalog = fileURLToPath(new URL('../workflows/catalog.yaml', import.meta.url));
@@ -132,4 +132,20 @@ test('workspace landing and workflow URLs serve the same non-secret shell', asyn
   assert.equal(workspaceFromPath('/workflows'), null);
   assert.equal(workspacePath('ws_test', true), '/w/ws_test/workflows');
   assert.throws(() => workspacePath('../other'));
+});
+
+test('run permalinks use only a valid workspace and run ID and expose no run data in the shell', async t => {
+  const { app } = await installApi(t);
+  const id = 'hoverseer-' + 'a'.repeat(48);
+  const path = runPath('ws_test', id);
+  assert.equal(workspaceFromPath(path), 'ws_test');
+  assert.equal(runFromPath(path), id);
+  assert.equal(runFromPath('/w/ws_test/runs/not-a-run'), null);
+  assert.throws(() => runPath('ws_test', '../other'));
+  assert.throws(() => runPath('../other', id));
+  const page = await app.inject(path);
+  assert.equal(page.statusCode, 200);
+  assert.equal(page.headers['cache-control'], 'no-store');
+  assert.doesNotMatch(page.body, /test-token/);
+  assert.equal((await app.inject('/v1/runs/' + id)).statusCode, 401);
 });
