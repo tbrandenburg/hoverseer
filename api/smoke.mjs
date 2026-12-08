@@ -93,6 +93,37 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   };
 
   await ready();
+  console.log('Checking initial HITLy account and safe startup rerun');
+  assert.equal(process.env.HITLY_ADMIN_BOOTSTRAP, '0', 'Initial account setup completed');
+  const adminEmail = process.env.HITLY_ADMIN_EMAIL;
+  const adminPassword = process.env.HITLY_ADMIN_PASSWORD;
+  assert.ok(adminEmail && adminPassword, 'Generated initial account credentials');
+  async function initialLogin(password) {
+    return fetch(hitly + '/api/auth/sign-in/email', {
+      ...post({ email: adminEmail, password }, { origin: hitly }),
+      signal: AbortSignal.timeout(60_000),
+    });
+  }
+  async function initialIdentity() {
+    const response = await initialLogin(adminPassword);
+    assert.ok(response.ok, 'Initial HITLy account can sign in');
+    const token = response.headers.get('set-auth-token') ?? (await response.json()).token;
+    assert.ok(token, 'Initial account session');
+    const headers = { authorization: 'Bearer ' + token };
+    const identity = await json(api + '/v1/me', { headers });
+    assert.equal(identity.kind, 'user');
+    assert.equal(identity.workspace.role, 'owner');
+    return { identity, headers };
+  }
+  const initialAdmin = await initialIdentity();
+  assert.ok(!(await initialLogin(randomUUID())).ok, 'Wrong initial account password is rejected');
+  await exec('./hoverseer', ['docker', 'up'], { timeout: 240_000, maxBuffer: 2 * 1024 * 1024 });
+  await ready();
+  const afterRestart = await initialIdentity();
+  assert.equal(afterRestart.identity.id, initialAdmin.identity.id);
+  assert.equal(afterRestart.identity.workspace.id, initialAdmin.identity.workspace.id);
+  assert.ok(/^HITLY_ADMIN_BOOTSTRAP=0$/m.test(await readFile('.env', 'utf8')), 'Bootstrap remains completed');
+
   console.log('Checking Homepage, Studio and public workflow catalog');
   await page.goto('http://localhost:8082/', { waitUntil: 'domcontentloaded' });
   try {
@@ -158,6 +189,13 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   const bob = await register(bobContext, 'CI Bob', 'ci-bob@example.com');
   assert.notEqual(alice.identity.id, bob.identity.id);
   assert.notEqual(alice.identity.workspace.id, bob.identity.workspace.id);
+  // The initial owner is an ordinary HITLy workspace owner, not a global administrator.
+  assert.equal((await fetch(api + '/v1/me', { headers: {
+    ...afterRestart.headers, 'x-hitly-workspace-id': alice.identity.workspace.id,
+  } })).status, 403);
+  assert.equal((await fetch(api + '/v1/me', { headers: {
+    ...alice.headers, 'x-hitly-workspace-id': initialAdmin.identity.workspace.id,
+  } })).status, 403);
   console.log('Checking live personal and shared workspace memberships');
   const teamContext = await browser.newContext();
   t.after(() => teamContext.close());

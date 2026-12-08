@@ -40,8 +40,8 @@ You need Bash, OpenSSL, Docker and Docker Compose v2.24.4 or later. Ports `3000`
 ```bash
 git clone https://github.com/tbrandenburg/hoverseer
 cd hoverseer
-./hoverseer init          # creates .env with generated secrets
-./hoverseer docker up     # first build downloads the pinned upstream sources
+./hoverseer init          # creates .env with generated secrets and HITLy login
+./hoverseer docker up     # builds the stack and creates the initial HITLy account
 ```
 
 Open **[localhost:8082](http://localhost:8082)** for the dashboard, then run a workflow that needs no reviewer:
@@ -56,7 +56,7 @@ The refund workflow approves amounts up to $100.00 automatically. Open the run i
 
 Larger amounts, and the article review, wait for a person. Connect the inbox once:
 
-1. Open [HITLy](http://localhost:3001), create a local account, and create a project using the **Temporal** plugin.
+1. Open [HITLy](http://localhost:3001), sign in with `HITLY_ADMIN_EMAIL` and `HITLY_ADMIN_PASSWORD` from `.env` (or use your existing account), and create a project using the **Temporal** plugin.
 2. In the project's configuration, set **Temporal address** and **Workflow address** to `temporal:7233`, the namespace to `default`, and the task queue to `articleReview`.
 3. Create a project API key. Put the project ID and key in `.env` as `HITLY_PROJECT_ID` and `HITLY_API_KEY`.
 4. Run `./hoverseer docker configure`.

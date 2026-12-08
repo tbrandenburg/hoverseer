@@ -15,6 +15,10 @@ Prerequisites are Bash, OpenSSL, Docker with Compose v2.24 or later for the Dock
 ./hoverseer docker up
 ```
 
+On a fresh configuration, `init` generates `HITLY_ADMIN_EMAIL` (default `admin@example.test`) and a random `HITLY_ADMIN_PASSWORD` in the private `.env` file. Edit the email before the first startup if desired. `docker up` waits for HITLy, creates the account using native signup, and sets `HITLY_ADMIN_BOOTSTRAP=0` after success. Sign in with those credentials. This account owns only its own HITLy workspace, not other workspaces or infrastructure. Public signup and invitations are unchanged. Keep `.env` private (mode `0600`); change the initial password in HITLy when appropriate. The saved initial password is not reapplied on later startups.
+
+Existing `.env` files are not opted into account creation. If initial setup fails, correct the credentials or service issue and rerun `docker up`; it will never reset an existing account or grant roles. Set `HITLY_ADMIN_BOOTSTRAP=0` to skip automatic setup and use manual signup instead. Kubernetes continues to use manual account creation.
+
 Check startup with `docker compose ps`. HITLy runs its database migrations at startup. Shut down with `./hoverseer docker stop`.
 
 ### Kubernetes
@@ -51,7 +55,7 @@ For Docker, configure the dashboard port and allowed hosts via `HOVERSEER_DASHBO
 
 ## Connect the inbox
 
-1. Create a local HITLy account and a project using the **Temporal** plugin.
+1. Sign in to HITLy with the generated account (fresh Docker deployment), use an existing account, or create one manually (Kubernetes or older deployments). Create a project using the **Temporal** plugin.
 2. In the project's configuration, use `temporal:7233` for **Temporal address** and **Workflow address**, and `default` for **Temporal namespace**. Use `refund-review` if the interface asks for the task queue. No Temporal API key is needed for this local server.
 3. Create a project API key. Place the project ID and API key in Infisical as described below or use `HITLY_PROJECT_ID` and `HITLY_API_KEY` in `.env`. Keep the generated database and authentication settings in `.env`.
 4. Run `./hoverseer docker configure` or `./hoverseer kubernetes configure`. This reloads the HITLy credentials in Cruncher and the compatibility gateway. If HITLy offers a project SLA setting, set it close to the five-minute workflow wait. The Temporal deadline and HITLy inbox expiry are separate.
