@@ -9,6 +9,8 @@ Usage
   ./hoverseer init [--workspace]
   ./hoverseer docker up|configure|reload|stop
   ./hoverseer docker workspace add WORKSPACE_ID
+  ./hoverseer docker workspace list
+  ./hoverseer docker workspace status|check WORKSPACE_ID
   ./hoverseer docker configure|reload WORKSPACE_NAMESPACE
   ./hoverseer kubernetes build|up|configure|reload|forward
   ./hoverseer docker|kubernetes start WORKFLOW_TYPE JSON [--task-queue QUEUE]
@@ -182,6 +184,57 @@ workspace_suffix() {
   printf '%s\n' "${BASH_REMATCH[1]}"
 }
 
+# Read-only operator diagnostics for the generated registry. No user passwords,
+# secret values, Docker socket in the browser, or new administration service.
+generated_workspace_list() {
+  node --input-type=module -e 'import { workspaceEntries } from "./deploy/workspaces.mjs"; import { readFileSync } from "node:fs"; for (const e of workspaceEntries(JSON.parse(readFileSync(".workspaces/ids.json", "utf8")))) console.log(e.id + "\t" + e.namespace + "\t" + e.origin);'
+}
+
+generated_workspace_status() {
+  local ns=$1 running
+  printf '%s\n' "Workspace namespace: $ns"
+  docker_compose ps --all --format '{{.Service}} {{.State}} {{.Health}}' "studio-$ns" "zigflow-$ns" "cruncher-$ns"
+  if ! docker_compose exec -T temporal temporal operator namespace describe --namespace "$ns" >/dev/null 2>&1; then
+    printf '%s\n' 'Temporal namespace: unavailable' >&2
+    return 1
+  fi
+  printf '%s\n' 'Temporal namespace: present'
+  running=$(docker_compose ps --status running --services "studio-$ns" "zigflow-$ns" "cruncher-$ns")
+  for service in "studio-$ns" "zigflow-$ns" "cruncher-$ns"; do
+    if ! grep -Fxq "$service" <<< "$running"; then
+      printf '%s\n' "Service not running: $service" >&2
+      return 1
+    fi
+  done
+  printf '%s\n' 'Workspace containers: running (not a poller health guarantee)'
+}
+
+generated_workspace_check() {
+  local ns=$1
+  generated_workspace_status "$ns"
+  docker_compose exec -T api node main.mjs --check-catalog "$ns"
+  if ! validate_studio "studio-$ns" >/dev/null 2>&1; then
+    printf '%s\n' 'Studio YAML validation failed; inspect the saved definitions.' >&2
+    return 1
+  fi
+  printf '%s\n' 'Studio YAML: valid'
+  # Read the effective credentials in the selected worker, including optional
+  # Infisical configuration. Never echo values or upstream response bodies.
+  if ! docker_compose exec -T "cruncher-$ns" node --input-type=module -e '
+    import { loadHitlyCredentials } from "./infisical.mjs";
+    import { validateHitlyBinding } from "../integrations/hitly/client.mjs";
+    const e = process.env;
+    const c = await loadHitlyCredentials();
+    if (e.TEMPORAL_NAMESPACE !== process.argv[1]) process.exit(1);
+    await validateHitlyBinding({ projectId: c.projectId ?? e.HITLY_PROJECT_ID, apiKey: c.apiKey ?? e.HITLY_API_KEY,
+      workspaceId: e.HOVERSEER_HITLY_WORKSPACE_ID, namespace: e.TEMPORAL_NAMESPACE });
+  ' -- "$ns" >/dev/null 2>&1; then
+    printf '%s\n' 'HITLy approval binding: verification failed' >&2
+    return 1
+  fi
+  printf '%s\n' 'HITLy approval binding: verified'
+}
+
 validate_studio() {
   docker_compose exec -T "$1" sh -ec '
     for file in /workflows/*/workflow.yaml; do
@@ -259,6 +312,23 @@ import_workflow() {
 case "$backend:$action" in
   docker:workspace)
     require_env
+    case "${3:-}" in
+      list|status|check)
+        if [[ ! -f .workspaces/ids.json ]]; then
+          printf '%s\n' 'These diagnostics require generated workspace mode.' >&2
+          exit 2
+        fi
+        if [[ $3 == list && $# == 3 ]]; then
+          generated_workspace_list
+        elif [[ $# == 4 && $3 != list ]]; then
+          suffix=$(workspace_suffix "$4")
+          if [[ $3 == status ]]; then generated_workspace_status "$suffix"; else generated_workspace_check "$suffix"; fi
+        else
+          usage; exit 2
+        fi
+        exit 0
+        ;;
+    esac
     if [[ $# != 4 || $3 != add || ! $4 =~ ^ws_[0-9a-f]{32}$ ]]; then
       usage; exit 2
     fi
@@ -305,7 +375,7 @@ case "$backend:$action" in
       suffix=$(workspace_suffix "$3")
       local_target=$3
       if [[ -f .workspaces/ids.json ]]; then local_target=$suffix; fi
-      docker_compose exec -T api node main.mjs --check-catalog "$local_target"
+      docker_compose exec -T api node main.mjs --check-catalog "$local_target" --require-idle
       validate_studio "studio-$suffix"
       docker_compose restart "zigflow-$suffix" api
     elif workspace_mode; then

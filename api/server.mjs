@@ -1,6 +1,6 @@
 import Fastify from 'fastify';
 import swagger from '@fastify/swagger';
-import { loadCatalog } from './catalog.mjs';
+import { loadCatalog, savedCatalogState } from './catalog.mjs';
 import { accessCheck, bearerAuth, fastifyAuth } from './auth.mjs';
 import { withWorkspace, workspaceHeader, listWorkspaces } from './workspace.mjs';
 import { RunError, workflowIdPattern } from './runs.mjs';
@@ -143,6 +143,16 @@ export async function buildServer({
   app.get('/v1/workspace/workflows', { onRequest: auth, schema: { hide: true } }, async request => {
     const entry = request.principal.kind === 'user' ? workspaceExecutions?.get(request.principal.workspace.id) : undefined;
     return catalogEntries(entry?.catalog ?? catalog);
+  });
+
+  app.get('/v1/workspace/deployment', { onRequest: auth, schema: { hide: true } }, async (request, reply) => {
+    const principal = request.principal;
+    if (principal.kind !== 'user' || !['owner', 'admin'].includes(principal.workspace.role)) {
+      return reply.code(403).send({ message: 'Workspace administrator required' });
+    }
+    const entry = workspaceExecutions?.get(principal.workspace.id);
+    if (!entry?.directory) return reply.code(404).send({ message: 'Workspace deployment status unavailable' });
+    return { state: await savedCatalogState(entry.catalog, entry.directory + '/catalog.yaml', entry.directory) };
   });
 
   app.get('/v1/workspace/runs', { onRequest: auth, schema: { hide: true } }, async (request, reply) => {

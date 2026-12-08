@@ -38,6 +38,12 @@ if (process.argv[2] === '--check-catalog') {
   if (target && ![...(mapping?.values() ?? [])].includes(target)) {
     throw Error('Workspace namespace is not configured: ' + target);
   }
+  if (target && process.argv[4] === '--require-idle') {
+    const scoped = new Client({ connection, namespace: target });
+    const { count } = await connection.withDeadline(Date.now() + 5000,
+      () => scoped.workflow.count("ExecutionStatus = 'Running'"));
+    if (!Number.isSafeInteger(count) || count !== 0) throw Error('Workspace has active executions; finish them before reloading.');
+  }
   console.log('Managed workflow catalogs are compatible.');
   process.exit(0);
 }

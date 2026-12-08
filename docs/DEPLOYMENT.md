@@ -111,6 +111,19 @@ For a new managed multiuser installation, use `./hoverseer init --workspace` ins
 
 Create a workspace in HITLy, then run `./hoverseer docker workspace add WORKSPACE_ID` against the running local Docker stack (finish legacy/default executions before enabling workspace mode). Enter your own HITLy credentials for an owner or admin membership at the prompt; do not ask users to share passwords. The command verifies the exact workspace and administrator role, provisions the namespace, workflow files and a separate approval project/key, and starts the generated deployment. Repeating the command validates and preserves existing resources. Generated worker credentials are stored in the private per-workspace env file; startup and every approval validate key, project, workspace and Temporal binding. A failed/interrupted provisioning can be retried; an unused key may need manual revocation if the response was lost. Remove a stale `.workspaces/.provision-lock` directory only after verifying no provisioning process is running. Do not manually migrate a live legacy workspace into the generated layout: namespace, volume and workflow identities would change. Legacy configuration remains supported below and cannot be mixed with generated mode. Both remain trusted-team execution only.
 
+### Operator maintenance
+
+Run these commands on the Docker host with the existing deployment administrator privileges:
+
+```bash
+./hoverseer docker workspace list
+./hoverseer docker workspace status WORKSPACE_ID
+./hoverseer docker workspace check WORKSPACE_ID
+./hoverseer docker reload WORKSPACE_ID
+```
+
+The generated-mode inventory reports IDs, derived namespaces and Studio origins without credentials. Status checks the namespace and container state; it does not prove that every task queue has an active poller. Check additionally validates the same managed catalog contract and Studio YAML and verifies the effective worker HITLy key binding (including optional Infisical). It does not restart containers. A workspace owner/admin sees whether saved managed definitions match the loaded API catalog on the home page; this is not a worker deployment attestation. Reload refuses when Temporal visibility reports active executions. Visibility is eventually consistent: stop starting new runs and finish active runs before reload. This is a preflight, not a transactional lock; the shared API still restarts when updating its catalog. No browser endpoint can invoke host maintenance commands.
+
 ## Optional static workspace execution (Docker Compose)
 
 The original single-environment stack still works. For a trusted internal multi-workspace deployment, use the included [Compose overlay](../compose.workspaces.yaml). It provides three example Studio instances and worker pairs (two personal workspaces and a shared team); reuse or copy a group when needed. It does not create resources dynamically.
