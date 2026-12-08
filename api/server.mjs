@@ -2,7 +2,7 @@ import Fastify from 'fastify';
 import swagger from '@fastify/swagger';
 import { loadCatalog } from './catalog.mjs';
 import { accessCheck, bearerAuth, fastifyAuth } from './auth.mjs';
-import { withWorkspace, workspaceHeader } from './workspace.mjs';
+import { withWorkspace, workspaceHeader, listWorkspaces } from './workspace.mjs';
 import { RunError, workflowIdPattern } from './runs.mjs';
 import { routeRuns } from './execution.mjs';
 import { installWorkflowsUi } from './workflows-ui.mjs';
@@ -104,6 +104,16 @@ export async function buildServer({
     studioUrl: request.principal.kind === 'user' && workspaceExecutions !== null
       ? studioUrls.get(runs.namespace(request.principal)) ?? null : null,
   }));
+
+  const discoverWorkspaces = listWorkspaces(identity, { sessionUrl, hitlyOrigin: ui?.hitlyUrl });
+  app.get('/v1/workspaces', { schema: { hide: true } }, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const result = await discoverWorkspaces(request.headers);
+    if (result.failure) return reply.code(result.failure.status).send({ message: result.failure.message });
+    return { workspaces: result.workspaces.map(workspace => ({
+      ...workspace, configured: workspaceExecutions === null || workspaceExecutions.has(workspace.id),
+    })) };
+  });
 
   // A Studio instance asks about its own fixed namespace. Resolve its
   // workspace ID from the same configuration as execution routing; a client

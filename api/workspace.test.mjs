@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { withWorkspace } from './workspace.mjs';
+import { withWorkspace, listWorkspaces } from './workspace.mjs';
 
 const user = { kind: 'user', id: 'alice', name: 'Alice' };
 const service = { kind: 'service', id: 'legacy-service' };
@@ -41,4 +41,27 @@ test('workspace lookup fails closed and does not invent service membership', asy
   assert.equal((await legacy({ authorization: 'Bearer service', 'x-hitly-workspace-id': 'team' })).failure.status, 403);
   const denied = withWorkspace(async () => ({ failure: { status: 401 } }));
   assert.equal((await denied({})).failure.status, 401);
+});
+
+test('workspace picker fetches live memberships, not the selected cookie or a service identity', async () => {
+  let allowed = true;
+  const list = listWorkspaces(async () => ({ principal: user }), {
+    sessionUrl: 'http://hotl:3001',
+    async fetchImpl(url, options) {
+      assert.equal(url.pathname, '/api/v1/workspaces');
+      assert.deepEqual(options.headers, { origin: 'http://localhost:3001', cookie: 'better-auth.session_token=session' });
+      return Response.json({ workspaces: allowed ? [
+        { id: 'alice', name: 'Personal', role: 'owner', internal: 'not forwarded' },
+        { id: 'team', name: 'Team', role: 'member' },
+      ] : [{ id: 'alice', name: 'Personal', role: 'owner' }] });
+    },
+  });
+  const headers = { cookie: 'hitly-workspace-id=team; better-auth.session_token=session', 'x-hitly-workspace-id': 'bob' };
+  assert.deepEqual((await list(headers)).workspaces, [
+    { id: 'alice', name: 'Personal', role: 'owner' }, { id: 'team', name: 'Team', role: 'member' },
+  ]);
+  allowed = false;
+  assert.equal((await list(headers)).workspaces.length, 1);
+  const serviceList = listWorkspaces(async () => ({ principal: service }), { fetchImpl: () => assert.fail('service must not fetch') });
+  assert.equal((await serviceList({})).failure.status, 403);
 });

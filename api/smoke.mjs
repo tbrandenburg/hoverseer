@@ -738,6 +738,33 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await pinnedTeam.locator('#workspace-name').filter({ hasText: team.identity.workspace.name }).waitFor();
   await page.locator('#workflows-card').click();
   await page.locator('#workspace-name').filter({ hasText: alice.identity.workspace.name }).waitFor();
+  await page.locator('#workspace-picker').waitFor();
+  assert.ok(await page.locator('#workspace-picker option[value="' + teamId + '"]').count());
+  assert.equal(await page.locator('#workspace-picker option[value="' + bob.identity.workspace.id + '"]').count(), 0);
+  await page.locator('#workspace-picker').selectOption(teamId);
+  await page.waitForURL(teamHome);
+  await page.locator('#page-title').filter({ hasText: team.identity.workspace.name }).waitFor();
+  // Hoverseer switching changes only the URL, not the HITLy selection cookie.
+  assert.equal((await (await context.request.get(api + '/v1/me')).json()).workspace.id, alice.identity.workspace.id);
+  const approvalHref = await page.locator('#approvals-card').getAttribute('href');
+  assert.equal(approvalHref, hitly + '/inbox?workspaceId=' + teamId);
+  await page.locator('#approvals-card').click();
+  await page.getByRole('button', { name: 'Open workspace inbox' }).waitFor();
+  assert.equal(await page.getByRole('heading', { name: 'Open ' + team.identity.workspace.name + ' approvals' }).count(), 1);
+  await page.getByRole('button', { name: 'Open workspace inbox' }).click();
+  await page.getByRole('heading', { name: 'Inbox', exact: true }).waitFor();
+  assert.equal((await (await context.request.get(api + '/v1/me')).json()).workspace.id, teamId);
+  assert.equal(await page.getByRole('link', { name: 'Back to Hoverseer · ' + team.identity.workspace.name }).getAttribute('href'), teamHome);
+  const deniedInbox = await context.request.get(hitly + '/inbox?workspaceId=' + bob.identity.workspace.id);
+  assert.equal(deniedInbox.status(), 404);
+  assert.equal((await fetch(api + '/v1/workspaces', { headers: auth })).status, 403);
+  const memberships = await json(api + '/v1/workspaces', { headers: bob.headers });
+  assert.ok(!memberships.workspaces.some(w => w.id === teamId), 'Revoked membership stays out of picker');
+  // Restore native selection for the unchanged legacy smoke journey.
+  await page.goto(hitly + '/inbox', { waitUntil: 'networkidle' });
+  await page.getByRole('combobox', { name: 'Workspace', exact: true }).selectOption(alice.identity.workspace.id);
+  await eventually('HITLy selected personal workspace again', async () =>
+    (await (await context.request.get(api + '/v1/me')).json()).workspace.id === alice.identity.workspace.id);
   await pinnedTeam.reload({ waitUntil: 'domcontentloaded' });
   await pinnedTeam.locator('#workspace-name').filter({ hasText: team.identity.workspace.name }).waitFor();
   await pinnedTeam.goto(api + '/w/' + bob.identity.workspace.id, { waitUntil: 'domcontentloaded' });
