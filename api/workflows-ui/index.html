@@ -12,7 +12,7 @@
     <div class="topbar-inner">
       <a class="brand" id="home-link" href="/workflows">Hoverseer</a>
       <nav aria-label="Workspace links">
-        <a id="account-link">HITLy account</a>
+        <a id="account-link" target="_blank" rel="noopener">Account &amp; sign out</a>
         <a id="studio-link" hidden>Studio</a>
         <a id="temporal-link" hidden>Temporal (admin)</a>
         <a id="openapi-link" href="/openapi.json">OpenAPI</a>
@@ -21,7 +21,7 @@
   </header>
   <main>
     <h1 id="page-title">Workflows</h1>
-    <p class="lede">Select a managed workflow, supply its inputs, and follow its run.</p>
+    <p id="page-description" class="lede">Select a managed workflow, supply its inputs, and follow its run.</p>
     <p id="identity" class="lede" role="status">Checking your HITLy session…</p>
     <section id="workspace-context" class="workspace-context" aria-label="Active workspace" hidden>
       <div><p class="eyebrow">Active workspace</p><p id="workspace-name"></p><p id="execution-context" class="lede"></p></div>

@@ -6,7 +6,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { WorkflowExecutionAlreadyStartedError } from '@temporalio/client';
 import { buildServer } from './server.mjs';
-import { readFields, supportsFields, workspaceFromPath, workspacePath, runFromPath, runPath } from './workflows-ui/app.mjs';
+import { readFields, supportsFields, workspaceFromPath, workspacePath, runFromPath, runPath, sameSessionContext } from './workflows-ui/app.mjs';
 
 const storageDir = fileURLToPath(new URL('../workflows', import.meta.url));
 const defaultCatalog = fileURLToPath(new URL('../workflows/catalog.yaml', import.meta.url));
@@ -148,4 +148,14 @@ test('run permalinks use only a valid workspace and run ID and expose no run dat
   assert.equal(page.headers['cache-control'], 'no-store');
   assert.doesNotMatch(page.body, /test-token/);
   assert.equal((await app.inject('/v1/runs/' + id)).statusCode, 401);
+});
+
+test('session revalidation preserves only the same user, workspace and permissions', () => {
+  const identity = { kind: 'user', id: 'alice', name: 'Alice', workspace: { id: 'team', name: 'Team', role: 'member' }, workspaceExecution: true, executionNamespace: 'ws-team', studioUrl: null };
+  assert.equal(sameSessionContext(identity, structuredClone(identity)), true);
+  assert.equal(sameSessionContext(identity, { ...identity, id: 'bob' }), false);
+  assert.equal(sameSessionContext(identity, { ...identity, workspace: { ...identity.workspace, role: 'admin' } }), false);
+  assert.equal(sameSessionContext(identity, { ...identity, workspace: { ...identity.workspace, id: 'other' } }), false);
+  assert.equal(sameSessionContext(identity, { ...identity, executionNamespace: null }), false);
+  assert.equal(sameSessionContext(identity, null), false);
 });
