@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="448" viewBox="0 0 800 448" role="img" aria-labelledby="title description">
+  <title id="title">Workspace member</title>
+  <desc id="description">Workspace member journey: sign in with HITLy, choose a personal or team workspace, open its home, run workflows, revisit own runs or review permitted approvals, and return to the same workspace.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1 L7 4 L1 7" fill="none" stroke="#8c959f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+  <rect x="0.5" y="0.5" width="799" height="447" rx="13" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="24" y="28" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#1f2328">01  /  WORKSPACE MEMBER</text>
+  <rect x="250" y="44" width="300" height="58" rx="10" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+  <text x="400" y="68.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#1f2328">Sign in with HITLy</text>
+  <text x="400" y="90.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#57606a">Existing account or invitation</text>
+  <path d="M400 102 V119" fill="none" stroke="#8c959f" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <rect x="250" y="120" width="300" height="60" rx="10" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+  <text x="400" y="145.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#1f2328">Choose a workspace</text>
+  <text x="400" y="167.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#57606a">Personal or shared team</text>
+  <path d="M400 180 V197" fill="none" stroke="#8c959f" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <rect x="210" y="198" width="380" height="70" rx="10" fill="#e8f7f3" stroke="#096b62" stroke-width="1.5"/>
+  <text x="400" y="219" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#096b62">Workspace home</text>
+  <text x="400" y="241" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="13" font-weight="400" fill="#57606a">/w/WORKSPACE_ID</text>
+  <text x="400" y="260" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#57606a">Live membership · name · role</text>
+  <path d="M400 268 V282 H144 M400 282 H656" fill="none" stroke="#8c959f" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M144 282 V295" fill="none" stroke="#8c959f" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <path d="M400 282 V295" fill="none" stroke="#8c959f" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <path d="M656 282 V295" fill="none" stroke="#8c959f" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <rect x="24" y="296" width="240" height="64" rx="10" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+  <text x="144" y="323.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#1f2328">Workflows</text>
+  <text x="144" y="345.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#57606a">Choose and execute</text>
+  <rect x="280" y="296" width="240" height="64" rx="10" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+  <text x="400" y="323.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#1f2328">My runs</text>
+  <text x="400" y="345.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#57606a">Reopen own recent executions</text>
+  <rect x="536" y="296" width="240" height="64" rx="10" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+  <text x="656" y="323.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#1f2328">Approvals</text>
+  <text x="656" y="345.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#57606a">Review as permitted in HITLy</text>
+  <path d="M144 360 V375 H656 V360 M400 360 V375" fill="none" stroke="#8c959f" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M400 375 V387" fill="none" stroke="#8c959f" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <rect x="210" y="388" width="380" height="46" rx="10" fill="#e8f7f3" stroke="#096b62" stroke-width="1.5"/>
+  <text x="400" y="416" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#096b62">Return to the same workspace</text>
+</svg>

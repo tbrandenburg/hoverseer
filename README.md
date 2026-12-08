@@ -5,13 +5,43 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Checks](https://github.com/tbrandenburg/hoverseer/actions/workflows/checks.yml/badge.svg)](https://github.com/tbrandenburg/hoverseer/actions/workflows/checks.yml)
 
-[Quick start](#quick-start) · [Tour](#tour) · [How it works](#how-it-works) · [Documentation](#documentation) · [Contributing](CONTRIBUTING.md)
-
-![The Hoverseer Workflows page showing a completed article review run with the output ready_to_publish](docs/images/workflows-result.png)
+[User journeys](#user-journeys) · [Quick start](#quick-start) · [Tour](#tour) · [How it works](#how-it-works) · [Documentation](#documentation) · [Contributing](CONTRIBUTING.md)
 
 Hoverseer puts [Zigflow](https://github.com/zigflow/zigflow), [Temporal](https://temporal.io) and [HITLy](https://github.com/hitly-net/hitly) in one self-hosted stack, with a small API and an activity worker. You write a workflow in YAML or draw it in [Zigflow Studio](https://github.com/zigflow/studio), and Temporal runs it durably. When a step needs a person, an approval request appears in the HITLy inbox. The reviewer's decision returns to the same run as a Temporal signal, and the workflow continues.
 
 You can start workflows from a web page, the command line, REST, MCP or A2A, so people, apps and agents can all use the same approvals.
+
+## User journeys
+
+In managed workspace mode, users start at **[localhost:8081](http://localhost:8081/)**. HITLy owns identities, workspace membership and approval permissions. Deployment administrators maintain the shared infrastructure from the host CLI.
+
+### Workspace member
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/journey-user-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/journey-user-light.svg">
+  <img alt="Workspace member journey: sign in with HITLy, choose a personal or team workspace, open its home, run workflows, revisit own runs or review permitted approvals, and return to the same workspace." src="docs/images/journey-user-light.svg">
+</picture>
+
+### Workspace owner / administrator
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/journey-workspace-admin-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/journey-workspace-admin-light.svg">
+  <img alt="Workspace administrator journey: sign in with a live HITLy owner or admin role, manage memberships and approval projects in HITLy or edit and save workflows in Studio, then ask a deployment administrator to validate and reload before members execute the updated definitions." src="docs/images/journey-workspace-admin-light.svg">
+</picture>
+
+### Deployment administrator
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/journey-deployment-admin-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/images/journey-deployment-admin-light.svg">
+  <img alt="Deployment administrator journey: initialize managed mode and start Docker, sign in and create or invite users in HITLy, provision each workspace with owner or admin credentials, verify workspace checks, then maintain it with inventory, status, check, reload and configure commands. Host access is separate from HITLy roles." src="docs/images/journey-deployment-admin-light.svg">
+</picture>
+
+A personal or shared workspace must be provisioned before it can execute workflows. Run history is private to the initiating user; approvals follow HITLy permissions. Saved Studio changes require operator validation and reload. Workspace isolation is for trusted teams, not a sandbox for hostile tenants.
+
+See [managed workspace setup](#enable-trusted-multiuser-mode) and [operator maintenance](docs/DEPLOYMENT.md#operator-maintenance).
 
 ## Status
 
@@ -80,7 +110,9 @@ The dashboard at `localhost:8082` links to every tool and shows whether each ser
 
 ### 2. Run a workflow
 
-Open **Workflows**, pick **Article review**, fill in the form that is generated from the workflow's input schema, after signing in to HITLy using the same browser and hostname. **Run workflow** starts the run. This is the page at the top of this README, shown after the run finished. It lists the managed workflows, offers an **Edit in Studio** link, and links to the run in Temporal.
+Open **Workflows**, pick **Article review**, fill in the form that is generated from the workflow's input schema, after signing in to HITLy using the same browser and hostname. **Run workflow** starts the run. The screenshot below shows the page after the run finished. It lists the managed workflows, offers an **Edit in Studio** link, and links to the run in Temporal.
+
+![The Hoverseer Workflows page showing a completed article review run with the output ready_to_publish](docs/images/workflows-result.png)
 
 ### 3. Review the request
 
