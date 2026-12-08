@@ -32,12 +32,15 @@ export function installWorkflowsUi(app, {
     .replace('data-namespace=""', () => `data-namespace="${attribute(namespace)}"`);
 
   const options = { schema: { hide: true } };
-  app.get('/workflows', options, (_request, reply) => reply
+  const servePage = (_request, reply) => reply
     .header('Content-Security-Policy', "default-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
     .header('Cache-Control', 'no-store')
     .header('X-Content-Type-Options', 'nosniff')
     .type('text/html; charset=utf-8')
-    .send(page));
+    .send(page);
+  app.get('/workflows', options, servePage);
+  app.get('/w/:workspaceId', options, servePage);
+  app.get('/w/:workspaceId/workflows', options, servePage);
 
   for (const [name, type] of assets) {
     const source = loadAsset(name);

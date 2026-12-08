@@ -23,10 +23,24 @@ export function supportsFields(schema) {
     ));
 }
 
+export function workspaceFromPath(pathname) {
+  const match = /^\/w\/([A-Za-z0-9_-]{1,80})(?:\/workflows)?\/?$/.exec(pathname);
+  return match?.[1] ?? null;
+}
+
+export function workspacePath(id, workflows = false) {
+  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(id)) throw new Error('Invalid workspace ID');
+  return '/w/' + id + (workflows ? '/workflows' : '');
+}
+
 async function getJson(url, options) {
   const response = await fetch(url, { cache: 'no-store', ...options });
   const data = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(data?.message || `Request failed (${response.status})`);
+  if (!response.ok) {
+    const error = new Error(data?.message || `Request failed (${response.status})`);
+    error.status = response.status;
+    throw error;
+  }
   if (data === null) throw new Error('The workflow API returned an invalid response.');
   return data;
 }
@@ -56,6 +70,9 @@ function fieldControl(property, required) {
 function setup() {
   const find = id => document.getElementById(id);
   const { hitly, studio, temporal, namespace } = document.body.dataset;
+  const requestedWorkspace = workspaceFromPath(window.location.pathname);
+  const explicitHome = Boolean(requestedWorkspace && !window.location.pathname.replace(/\/$/, '').endsWith('/workflows'));
+  find('retry-sign-in').addEventListener('click', () => window.location.reload());
   find('account-link').href = hitly;
   find('workspace-switch').href = joinedUrl(hitly, 'inbox');
   find('login-link').href = joinedUrl(hitly, 'login');
@@ -230,15 +247,28 @@ function setup() {
 
   async function authenticate() {
     try {
-      const identity = await getJson('/v1/me');
+      if (window.location.pathname.startsWith('/w/') && !requestedWorkspace) throw new Error('Invalid workspace URL.');
+      const identity = await getJson('/v1/me', requestedWorkspace ? { headers: { 'x-hitly-workspace-id': requestedWorkspace } } : undefined);
       if (identity.kind !== 'user') throw new Error('Sign in with a HITLy user account.');
       find('identity').textContent = `Signed in as ${identity.name}`;
       if (!identity.workspace) throw new Error('No authorized workspace.');
+      if (requestedWorkspace && identity.workspace.id !== requestedWorkspace) throw new Error('Workspace access denied.');
       workspaceId = identity.workspace.id;
       workspaceMode = identity.workspaceExecution;
       find('temporal-link').hidden = workspaceMode;
       find('workspace-name').textContent = `${identity.workspace.name} (${identity.workspace.role})`;
       find('workspace-context').hidden = false;
+      if (workspaceMode) {
+        const home = workspacePath(workspaceId);
+        find('home-link').href = home;
+        find('workflows-card').href = workspacePath(workspaceId, true);
+        find('approvals-card').href = joinedUrl(hitly, 'inbox');
+        find('openapi-link').hidden = true;
+        find('page-title').textContent = explicitHome ? identity.workspace.name : 'Workflows';
+        document.title = (explicitHome ? identity.workspace.name : 'Workflows · ' + identity.workspace.name) + ' · Hoverseer';
+        // A bookmark retains its workspace even if HITLy's shared cookie changes.
+        if (!requestedWorkspace) window.history.replaceState(null, '', workspacePath(workspaceId, true) + window.location.search);
+      }
       if (identity.executionNamespace === null) {
         find('execution-context').textContent = 'Execution is not configured for this workspace.';
         return;
@@ -249,12 +279,20 @@ function setup() {
         : 'Workflow resources are still shared.';
       if (identity.workspaceExecution) studioUrl = identity.studioUrl;
       find('studio-link').hidden = !studioUrl;
-      if (studioUrl) find('studio-link').href = studioUrl;
-      find('workspace').hidden = false;
-      await loadCatalog();
+      if (studioUrl) {
+        find('studio-link').href = studioUrl;
+        find('studio-card').href = studioUrl;
+        find('studio-card').hidden = false;
+      }
+      if (workspaceMode) find('workspace-home').hidden = false;
+      if (!explicitHome || !workspaceMode) {
+        find('workspace').hidden = false;
+        await loadCatalog();
+      }
     } catch (error) {
       find('identity').textContent = error.message;
-      find('sign-in').hidden = false;
+      find('sign-in').hidden = error.status !== 401;
+      find('workspace-error').hidden = error.status === 401;
     }
   }
 

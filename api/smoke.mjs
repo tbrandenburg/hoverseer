@@ -726,6 +726,26 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await teamWorkflows.screenshot({ path: artifacts + '/screenshots/team-workflows.png', fullPage: true });
   await teamWorkflows.close();
 
+  console.log('Checking bookmarkable workspace homes and explicit tab context');
+  const aliceHome = api + '/w/' + alice.identity.workspace.id;
+  const teamHome = api + '/w/' + teamId;
+  await page.goto(aliceHome, { waitUntil: 'domcontentloaded' });
+  await page.locator('#page-title').filter({ hasText: alice.identity.workspace.name }).waitFor();
+  await page.locator('#workspace-home').waitFor();
+  assert.equal(await page.locator('#studio-card').getAttribute('href'), 'http://localhost:3002');
+  const pinnedTeam = await context.newPage();
+  await pinnedTeam.goto(teamHome + '/workflows', { waitUntil: 'domcontentloaded' });
+  await pinnedTeam.locator('#workspace-name').filter({ hasText: team.identity.workspace.name }).waitFor();
+  await page.locator('#workflows-card').click();
+  await page.locator('#workspace-name').filter({ hasText: alice.identity.workspace.name }).waitFor();
+  await pinnedTeam.reload({ waitUntil: 'domcontentloaded' });
+  await pinnedTeam.locator('#workspace-name').filter({ hasText: team.identity.workspace.name }).waitFor();
+  await pinnedTeam.goto(api + '/w/' + bob.identity.workspace.id, { waitUntil: 'domcontentloaded' });
+  await pinnedTeam.locator('#workspace-error').waitFor();
+  assert.equal(await pinnedTeam.locator('#workspace').isVisible(), false);
+  assert.equal(await pinnedTeam.locator('#workspace-home').isVisible(), false);
+  await pinnedTeam.close();
+
   console.log('Checking protected workspace Studio authoring');
   const studioA = 'http://localhost:3002';
   const studioB = 'http://localhost:3003';
@@ -750,6 +770,12 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.equal((await fetch(api + '/v1/studio-access/workspace-a', { headers: auth })).status, 401);
   const oldStudio = await fetch(studio + definitionPath, { signal: AbortSignal.timeout(3000) }).catch(() => null);
   assert.ok(!oldStudio || !oldStudio.ok, 'Legacy Studio must no longer expose workflow data');
+
+  const studioHomePage = await context.newPage();
+  await studioHomePage.goto(studioA + '/workflows/refund-review', { waitUntil: 'domcontentloaded' });
+  await studioHomePage.getByText('Workspace: ' + alice.identity.workspace.name, { exact: true }).waitFor();
+  assert.equal(await studioHomePage.getByRole('link', { name: 'Back to Hoverseer' }).getAttribute('href'), aliceHome);
+  await studioHomePage.close();
 
   const beforeAlice = await (await context.request.get(studioA + definitionPath)).json();
   const beforeBob = await (await bobContext.request.get(studioB + definitionPath)).json();

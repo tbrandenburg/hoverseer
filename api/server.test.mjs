@@ -6,7 +6,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { WorkflowExecutionAlreadyStartedError } from '@temporalio/client';
 import { buildServer } from './server.mjs';
-import { readFields, supportsFields } from './workflows-ui/app.mjs';
+import { readFields, supportsFields, workspaceFromPath, workspacePath } from './workflows-ui/app.mjs';
 
 const storageDir = fileURLToPath(new URL('../workflows', import.meta.url));
 const defaultCatalog = fileURLToPath(new URL('../workflows/catalog.yaml', import.meta.url));
@@ -116,4 +116,20 @@ test('the run form serializes primitive input and falls back for complex schemas
     ['id', 'string', 'r1'], ['amount', 'integer', '5000'],
     ['notify', 'boolean', 'false'], ['note', 'string', ''],
   ]), { id: 'r1', amount: 5000, notify: false });
+});
+
+test('workspace landing and workflow URLs serve the same non-secret shell', async t => {
+  const { app } = await installApi(t);
+  for (const url of ['/w/ws_test', '/w/ws_test/workflows']) {
+    const page = await app.inject(url);
+    assert.equal(page.statusCode, 200);
+    assert.equal(page.headers['cache-control'], 'no-store');
+    assert.doesNotMatch(page.body, /test-token/);
+  }
+  assert.equal(workspaceFromPath('/w/ws_test/workflows'), 'ws_test');
+  assert.equal(workspaceFromPath('/w/ws_test'), 'ws_test');
+  assert.equal(workspaceFromPath('/w/%2Fother'), null);
+  assert.equal(workspaceFromPath('/workflows'), null);
+  assert.equal(workspacePath('ws_test', true), '/w/ws_test/workflows');
+  assert.throws(() => workspacePath('../other'));
 });
