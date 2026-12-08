@@ -736,6 +736,8 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
     return r.json();
   });
   const tourReview = await tourContext.newPage();
+  // HITLy scrolls inside its application shell; fullPage alone clips the form.
+  await tourReview.setViewportSize({ width: 1440, height: 1440 });
   await tourReview.goto(hitly + '/inbox?workspaceId=' + alice.identity.workspace.id, { waitUntil: 'networkidle' });
   const switchInbox = tourReview.getByRole('button', { name: 'Open workspace inbox' });
   if (await switchInbox.isVisible()) await switchInbox.click();
@@ -743,6 +745,14 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await capture(tourReview, 'user/07-inbox', '07. The same workspace approval is visible in the native HITLy inbox.');
   await tourReview.goto(hitly + '/inbox/' + item.id, { waitUntil: 'networkidle' });
   await tourReview.getByText('Review article draft', { exact: true }).first().waitFor();
+  for (const decision of ['accept', 'reject']) {
+    const control = tourReview.locator('button[name="decision"][value="' + decision + '"]');
+    await control.waitFor();
+    assert.ok(await control.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      return rect.top >= 0 && rect.bottom <= window.innerHeight;
+    }), 'Approval decision control must fit in the screenshot: ' + decision);
+  }
   await capture(tourReview, 'user/08-review-request', '08. Review the real approval request, its context and decision controls.');
   const decided = await context.request.post(hitly + '/api/v1/approvals/' + item.id + '/decide', {
     headers: { origin: hitly }, data: { decision: 'accept' },
@@ -752,6 +762,10 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await complete('workspace approval', scopedApproval, 'ready_to_publish', alice.headers);
   await tourReview.reload({ waitUntil: 'networkidle' });
   await tourReview.getByRole('heading', { name: 'Decision', exact: true }).waitFor();
+  assert.ok(await tourReview.getByRole('heading', { name: 'Decision', exact: true }).evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    return rect.bottom + 100 <= window.innerHeight;
+  }), 'Decision and details must fit in the screenshot');
   await capture(tourReview, 'user/09-decision-recorded', '09. HITLy records acceptance and signals the same Temporal execution.');
   await tourReview.close();
   await tourPage.locator('#run-status').filter({ hasText: 'COMPLETED' }).waitFor({ timeout: 120_000 });

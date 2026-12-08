@@ -12,11 +12,18 @@ export function createJourneyCapture(directory) {
     const [chapter, filename] = name.split('/');
     await mkdir(directory + '/' + chapter, { recursive: true });
     const path = chapter + '/' + filename + '.png';
+    const sensitive = page.locator('input[type="password"], input[autocomplete="one-time-code"]');
+    // Keep an empty native login form legible. Never capture a filled one.
+    const emptyLogin = name === 'user/02-native-login';
+    if (emptyLogin && !await sensitive.evaluateAll(inputs => inputs.every(input => !input.value))) {
+      throw Error('Refusing to capture a filled login form');
+    }
     await page.screenshot({
       path: directory + '/' + path,
       fullPage: true,
       animations: 'disabled',
-      mask: [page.locator('input[type="password"], input[autocomplete="one-time-code"]')],
+      mask: emptyLogin ? [] : [sensitive],
+      maskColor: '#808080',
     });
     chapters.set(name, { path, description });
     const index = ['# Hoverseer CI journeys', '', 'Actual Playwright screenshots from the disposable full-stack test. All identities and workflow inputs are synthetic.', ''];
