@@ -22,7 +22,7 @@ export function parseWorkspaceNamespaces(source, defaultNamespace = 'default') {
   return mapping;
 }
 
-export async function loadWorkspaceExecutions(mapping, { root, catalog, createClient }) {
+export async function loadWorkspaceExecutions(mapping, { root, catalog, createClient, historyNamespaces = new Set() }) {
   if (mapping === null) return null;
   const entries = new Map();
   for (const [id, namespace] of mapping) {
@@ -34,7 +34,7 @@ export async function loadWorkspaceExecutions(mapping, { root, catalog, createCl
       const actual = workflows.find(item => item.name === publicWorkflow.name);
       return !actual || !isDeepStrictEqual(actual.inputSchema, publicWorkflow.inputSchema);
     })) throw Error('Workspace catalog must match the shared public workflow names and input schemas: ' + namespace);
-    entries.set(id, { namespace, runs: createRuns(createClient(namespace)), catalog: workflows });
+    entries.set(id, { namespace, runs: createRuns(createClient(namespace), { history: historyNamespaces.has(namespace) }), catalog: workflows });
   }
   return entries;
 }
@@ -58,6 +58,7 @@ export function routeRuns(client, executions, defaultNamespace = 'default') {
       return entry.runs.start(actual, input, key, principal);
     },
     get: (id, principal) => resolve(principal).runs.get(id, principal),
+    recent: principal => resolve(principal).runs.recent(principal),
     wait: (id, signal, principal) => resolve(principal).runs.wait(id, signal, principal),
     cancel: (id, principal) => resolve(principal).runs.cancel(id, principal),
   };

@@ -265,6 +265,26 @@ function setup() {
     }
   }
 
+  async function loadRecentRuns() {
+    find('recent-runs').hidden = false;
+    try {
+      const runs = await getJson('/v1/workspace/runs', { headers: { 'x-hitly-workspace-id': workspaceId } });
+      find('recent-status').textContent = runs.length ? 'Latest executions in this workspace.' : 'No indexed runs yet. Start a workflow to see it here.';
+      for (const run of runs) {
+        const item = document.createElement('li');
+        const link = document.createElement('a');
+        link.href = runPath(workspaceId, run.workflowId);
+        link.textContent = run.workflow;
+        const summary = document.createElement('span');
+        summary.textContent = run.status + ' · ' + new Date(run.startTime).toLocaleString();
+        item.append(link, summary);
+        find('recent-list').append(item);
+      }
+    } catch {
+      find('recent-status').textContent = 'Recent runs are unavailable. Existing run bookmarks still work.';
+    }
+  }
+
   async function loadWorkspaces() {
     try {
       const { workspaces } = await getJson('/v1/workspaces');
@@ -330,6 +350,7 @@ function setup() {
         find('studio-card').hidden = false;
       }
       if (workspaceMode) find('workspace-home').hidden = false;
+      if (explicitHome && workspaceMode) void loadRecentRuns();
       if (requestedRun) {
         find('page-title').textContent = 'Run details';
         find('run-title').textContent = 'Workflow execution';

@@ -145,6 +145,14 @@ export async function buildServer({
     return catalogEntries(entry?.catalog ?? catalog);
   });
 
+  app.get('/v1/workspace/runs', { onRequest: auth, schema: { hide: true } }, async (request, reply) => {
+    try {
+      return await runs.recent(request.principal);
+    } catch (cause) {
+      return sendRunError(request, reply, cause);
+    }
+  });
+
   app.get('/v1/workflows', {
     schema: {
       operationId: 'listWorkflows',

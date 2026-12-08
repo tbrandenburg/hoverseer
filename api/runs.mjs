@@ -16,7 +16,10 @@ export class RunError extends Error {
   }
 }
 
-export function createRuns(client) {
+export const runOwnerAttribute = 'HoverseerRunOwner';
+export const runOwnerKey = principal => hash(JSON.stringify([principal.id, principal.workspace.id]));
+
+export function createRuns(client, { history = false } = {}) {
   const workflows = client.workflow;
   const temporal = operation => client.connection.withDeadline(Date.now() + 5000, operation);
   const unavailable = cause => new RunError(503, 'The workflow service is unavailable', cause);
@@ -49,6 +52,9 @@ export function createRuns(client) {
         taskQueue: workflow.taskQueue,
         workflowId,
         workflowIdReusePolicy: 'REJECT_DUPLICATE',
+        ...(history && principal.kind === 'user' && {
+          searchAttributes: { [runOwnerAttribute]: [runOwnerKey(principal)] },
+        }),
         memo: {
           hoverseerWorkflow: workflow.name, hoverseerRequestHash: requestHash,
           ...(principal.kind === 'user' && {
@@ -106,5 +112,30 @@ export function createRuns(client) {
     return get(workflowId, principal);
   }
 
-  return { start, get, wait, cancel };
+  async function recent(principal) {
+    if (principal.kind !== 'user') throw new RunError(403, 'A user workspace is required');
+    if (!history) throw new RunError(503, 'Recent runs are not available in this deployment');
+    try {
+      return await temporal(async () => {
+        const items = [];
+        let inspected = 0;
+        // Exact server-side visibility filter; values are hashes, never user-supplied query text.
+        const query = runOwnerAttribute + " = '" + runOwnerKey(principal) + "'";
+        for await (const run of workflows.list({ query, pageSize: 25 })) {
+          inspected++;
+          if (workflowIdRegex.test(run.workflowId) && typeof run.memo?.hoverseerWorkflow === 'string' &&
+              run.memo.hoverseerUserId === principal.id && run.memo.hoverseerWorkspaceId === principal.workspace.id) {
+            items.push({ workflowId: run.workflowId, workflow: run.memo.hoverseerWorkflow,
+              status: run.status.name, startTime: run.startTime.toISOString() });
+          }
+          if (items.length >= 20 || inspected >= 50) break;
+        }
+        return items;
+      });
+    } catch (cause) {
+      throw unavailable(cause);
+    }
+  }
+
+  return { start, get, wait, cancel, recent };
 }
