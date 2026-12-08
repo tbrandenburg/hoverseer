@@ -247,7 +247,9 @@ case "$backend:$action" in
     require_env
     if [[ $# -eq 3 ]]; then
       suffix=$(workspace_suffix "$3")
-      docker_compose exec -T api node main.mjs --check-catalog "$3"
+      local_target=$3
+      if [[ -f .workspaces/ids.json ]]; then local_target=$suffix; fi
+      docker_compose exec -T api node main.mjs --check-catalog "$local_target"
       validate_studio "studio-$suffix"
       docker_compose restart "zigflow-$suffix" api
     elif workspace_mode; then
