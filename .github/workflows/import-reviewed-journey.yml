@@ -1,0 +1,61 @@
+name: Import reviewed journey images (one-off)
+
+on:
+  push:
+    branches: [docs/readme-journey-screenshots]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  import:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Import exactly the reviewed CI artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/tbrandenburg/hoverseer/actions/artifacts/16211445434/zip > "$RUNNER_TEMP/journey.zip"
+          echo "d6c5f3c9461da69988a95d7e3f1b682f7c0d9c24115f892d60a8b010b64c33f6  $RUNNER_TEMP/journey.zip" | sha256sum --check
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import os
+
+          names = [
+              "user/01-sign-in-required.png",
+              "user/02-native-login.png",
+              "user/03-personal-workspace.png",
+              "user/04-team-member.png",
+              "user/05-workflow-input.png",
+              "user/06-awaiting-approval.png",
+              "user/07-inbox.png",
+              "user/08-review-request.png",
+              "user/09-decision-recorded.png",
+              "user/10-completed-run.png",
+              "user/11-run-bookmark.png",
+              "user/12-my-runs.png",
+              "workspace-admin/01-memberships.png",
+              "workspace-admin/02-studio-save.png",
+              "workspace-admin/03-awaiting-deployment.png",
+              "workspace-admin/04-reloaded.png",
+              "operator/01-shared-homepage.png",
+              "operator/02-optional-vault-access.png",
+          ]
+          target = Path("docs/images/journeys")
+          with ZipFile(Path(os.environ["RUNNER_TEMP"]) / "journey.zip") as archive:
+              assert set(archive.namelist()) == set(names) | {"README.md"}
+              for name in names:
+                  image = archive.read(name)
+                  assert image.startswith(b"\x89PNG\r\n\x1a\n")
+                  path = target / name
+                  path.parent.mkdir(parents=True, exist_ok=True)
+                  path.write_bytes(image)
+          PY
+          git add -- docs/images/journeys
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Import 18 reviewed journey screenshots'
+          git push origin HEAD:refs/heads/docs/readme-journey-screenshots
