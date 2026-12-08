@@ -64,6 +64,14 @@ jobs:
           ./hoverseer docker up
       - name: Exercise full stack
         run: make smoke
+      - name: Upload chronological journey
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: user-journey
+          path: smoke-artifacts/journey/
+          retention-days: 7
+          if-no-files-found: error
       - name: Collect diagnostics
         if: always()
         run: |

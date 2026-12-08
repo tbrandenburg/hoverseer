@@ -100,7 +100,7 @@ For new managed deployments, run `./hoverseer init --workspace` and `./hoverseer
 
 ## Tour
 
-The existing screenshots below show the original single-environment article-review walkthrough. For the actual multiuser experience, see the `smoke-diagnostics` artifact from the latest successful [Checks workflow](https://github.com/tbrandenburg/hoverseer/actions/workflows/checks.yml), which contains personal and team Workflows pages, protected Studio editing, approval details and Infisical project access screens.
+For a current visual tour, open the latest successful [Checks workflow](https://github.com/tbrandenburg/hoverseer/actions/workflows/checks.yml) and download the **user-journey** artifact. Its numbered PNGs and README capture the real chronological workspace login, execution, approval and return flow, plus administrator authoring and maintenance views. The existing screenshots below show the original single-environment article-review walkthrough. For the actual multiuser experience, see the `smoke-diagnostics` artifact from the latest successful [Checks workflow](https://github.com/tbrandenburg/hoverseer/actions/workflows/checks.yml), which contains personal and team Workflows pages, protected Studio editing, approval details and Infisical project access screens.
 
 ### 1. Start at the dashboard
 
