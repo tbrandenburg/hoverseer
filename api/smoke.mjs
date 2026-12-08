@@ -530,7 +530,8 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
     const response = await fetch(api + '/v1/me', { headers: generatedHeaders });
     return response.ok && (await response.json()).executionNamespace === generatedNamespace;
   });
-  assert.equal((await fetch(api + '/v1/studio-access/' + generatedNamespace, { headers: alice.headers })).status, 403);
+  // Studio authorization deliberately uses a browser session cookie, not a bearer token.
+  assert.equal((await context.request.get(api + '/v1/studio-access/' + generatedNamespace)).status(), 403);
   const bindingOptions = {
     url: hitly, projectId: generatedCredentials.HITLY_PROJECT_ID, apiKey: generatedCredentials.HITLY_API_KEY,
     workspaceId: generatedId, namespace: generatedNamespace,
