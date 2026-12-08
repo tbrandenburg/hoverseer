@@ -1,5 +1,5 @@
 // Explicit operator-only provisioning; no background controller or identity store.
-import { readFileSync, writeFileSync, mkdirSync, existsSync, lstatSync, renameSync, unlinkSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, lstatSync, renameSync, unlinkSync, chmodSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { parseEnv } from 'node:util';
 import { namespaceFor, workspaceEntries } from './workspaces.mjs';
@@ -15,8 +15,11 @@ const pending = '.workspaces/' + ns + '.pending';
 const name = 'Hoverseer approvals (' + ns + ')';
 const description = 'Managed by Hoverseer workspace provisioning';
 
-function ensureDirectory(path) {
-  if (!existsSync(path)) mkdirSync(path, { mode: 0o700 });
+function ensureDirectory(path, mode = 0o700) {
+  if (!existsSync(path)) {
+    mkdirSync(path, { mode });
+    chmodSync(path, mode);
+  }
   if (!lstatSync(path).isDirectory()) throw Error('Expected a real directory: ' + path);
 }
 
@@ -45,7 +48,7 @@ async function provision() {
   const [email, password] = readFileSync(0, 'utf8').split('\n');
   if (!email || !password) throw Error('HITLy credentials required');
   ensureDirectory('.workspaces');
-  ensureDirectory('workspace-data');
+  ensureDirectory('workspace-data', 0o755);
   for (const file of [registry, secretFile, pending]) safeFile(file);
   const ids = existsSync(registry) ? JSON.parse(readFileSync(registry, 'utf8')) : [];
   workspaceEntries(ids.includes(id) ? ids : [...ids, id]);
@@ -68,6 +71,7 @@ async function provision() {
   const workspace = await request('workspace');
   if (workspace.id !== id || workspace.role !== 'owner') throw Error('Workspace ownership required');
   const registered = ids.includes(id);
+  if (existsSync(directory) && !lstatSync(directory).isDirectory()) throw Error('Invalid workspace directory');
   const staged = existsSync(pending);
   if (!registered && !staged && (existsSync(directory) || existsSync(secretFile) || namespaceExists())) {
     throw Error('Unregistered existing workspace resources; refusing to adopt them');
@@ -105,7 +109,7 @@ async function provision() {
 
   if (!registered) {
     if (!namespaceExists()) compose('exec', '-T', 'temporal', 'temporal', 'operator', 'namespace', 'create', '--namespace', ns);
-    ensureDirectory(directory);
+    ensureDirectory(directory, 0o755);
     compose('run', '--rm', '--no-deps', '-T', '--volume', './' + directory + ':/workflows', 'workflow-seed',
       'sh', '-ec', 'sh /seed-workflows.sh; if [ ! -f /workflows/catalog.yaml ]; then cp /seed/catalog.yaml /workflows/catalog.yaml; fi; chown 1000:1000 /workflows/catalog.yaml');
     atomic(registry, JSON.stringify([...ids, id], null, 2) + '\n');

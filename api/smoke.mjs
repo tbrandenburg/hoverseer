@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, writeFile, unlink } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import test from 'node:test';
+import { parseEnv } from 'node:util';
+import { validateHitlyBinding } from '../integrations/hitly/client.mjs';
 import { AgentCard, Role, TaskState } from '@a2a-js/sdk';
 import { ClientFactory, RestTransportFactory } from '@a2a-js/sdk/client';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
@@ -507,6 +509,59 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
     return entries.some(item => item.name === 'refund-review' && item.title === definition.document.title);
   });
   await complete('refund after Studio save and reload', await start('refund-review', refund), 'auto_approved');
+
+  console.log('Checking authenticated canonical workspace provisioning');
+  const generatedId = initialAdmin.identity.workspace.id;
+  const generatedNamespace = generatedId.replace('_', '-');
+  const addWorkspace = (email, password) => spawnSync('./hoverseer', ['docker', 'workspace', 'add', generatedId], {
+    input: email + '\n' + password + '\n', encoding: 'utf8', timeout: 240_000, maxBuffer: 2 * 1024 * 1024,
+  });
+  assert.equal(addWorkspace('ci-alice@example.com', alice.password).status, 1, 'Non-owner provisioning denied');
+  assert.equal(addWorkspace(adminEmail, adminPassword).status, 0, 'Workspace owner provisions resources');
+  const generatedSecretPath = '.workspaces/' + generatedNamespace + '.env';
+  const generatedSecret = await readFile(generatedSecretPath, 'utf8');
+  const generatedCredentials = parseEnv(generatedSecret);
+  assert.ok(generatedCredentials.HITLY_PROJECT_ID && generatedCredentials.HITLY_API_KEY, 'Workspace credentials saved');
+  assert.equal(addWorkspace(adminEmail, adminPassword).status, 0, 'Repeat provisioning succeeds');
+  assert.ok((await readFile(generatedSecretPath, 'utf8')) === generatedSecret, 'Repeat provisioning preserves credentials');
+  assert.deepEqual(JSON.parse(await readFile('.workspaces/ids.json', 'utf8')), [generatedId]);
+  const generatedHeaders = { ...afterRestart.headers, 'x-hitly-workspace-id': generatedId };
+  await eventually('Generated workspace API', async () => {
+    const response = await fetch(api + '/v1/me', { headers: generatedHeaders });
+    return response.ok && (await response.json()).executionNamespace === generatedNamespace;
+  });
+  assert.equal((await fetch(api + '/v1/studio-access/' + generatedNamespace, { headers: alice.headers })).status, 403);
+  const bindingOptions = {
+    url: hitly, projectId: generatedCredentials.HITLY_PROJECT_ID, apiKey: generatedCredentials.HITLY_API_KEY,
+    workspaceId: generatedId, namespace: generatedNamespace,
+  };
+  await validateHitlyBinding(bindingOptions);
+  assert.equal((await fetch(hitly + '/api/v1/projects/' + bindingOptions.projectId + '/binding')).status, 401);
+  assert.equal((await fetch(hitly + '/api/v1/projects/' + bindingOptions.projectId + '/binding', {
+    headers: { authorization: 'Bearer ' + apiKey },
+  })).status, 401);
+  await assert.rejects(validateHitlyBinding({ ...bindingOptions, projectId, apiKey }), /binding could not be verified/);
+  const generatedRun = await json(api + '/v1/workflows/article-review/runs', post({
+    headline: 'Generated workspace', draft: 'Canonical approval.',
+  }, { ...generatedHeaders, 'idempotency-key': randomUUID() }), 202);
+  const generatedApproval = await eventually('Generated workspace approval', async () => {
+    const response = await fetch(hitly + '/api/v1/approvals/by-run-id?plugin=temporal&runId=' + encodeURIComponent(generatedRun.workflowId), {
+      headers: { authorization: 'Bearer ' + bindingOptions.apiKey }, signal: AbortSignal.timeout(15_000),
+    });
+    if (response.status === 404) return null;
+    assert.equal(response.status, 200);
+    return response.json();
+  });
+  const generatedDecision = await json(hitly + '/api/v1/approvals/' + generatedApproval.id + '/decide',
+    post({ decision: 'accept' }, { ...generatedHeaders, origin: hitly }));
+  assert.ok(!generatedDecision.resumeError, 'Generated workspace approval resumes Temporal');
+  await complete('generated workspace approval', generatedRun, 'ready_to_publish', generatedHeaders);
+  // Only the disposable smoke deployment switches back to exercise the legacy overlay.
+  await compose('-f', 'compose.yaml', '-f', '.workspaces/compose.yaml', 'rm', '-sf',
+    'studio-' + generatedNamespace, 'zigflow-' + generatedNamespace, 'cruncher-' + generatedNamespace);
+  await unlink('.workspaces/ids.json');
+  await compose('up', '-d', '--no-deps', 'temporal', 'api', 'studio', 'dashboard');
+  await ready();
 
   console.log('Checking optional static workspace execution deployment');
   // Provision resources only in this disposable test, using the same manual
