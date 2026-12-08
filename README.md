@@ -15,6 +15,8 @@ You can start workflows from a web page, the command line, REST, MCP or A2A, so 
 
 In managed workspace mode, users start at **[localhost:8081](http://localhost:8081/)**. HITLy owns identities, workspace membership and approval permissions. Deployment administrators maintain the shared infrastructure from the host CLI.
 
+Expand each walkthrough for real screenshots from a [successful CI run](https://github.com/tbrandenburg/hoverseer/actions/runs/48148443451) (commit `eacc494`); all accounts and inputs are synthetic. These are reviewed snapshots, not live views. For the latest captures, download the `user-journey` artifact from [Checks](https://github.com/tbrandenburg/hoverseer/actions/workflows/checks.yml).
+
 ### Workspace member
 
 <picture>
@@ -22,6 +24,59 @@ In managed workspace mode, users start at **[localhost:8081](http://localhost:80
   <source media="(prefers-color-scheme: light)" srcset="docs/images/journey-user-light.svg">
   <img alt="Workspace member journey: sign in with HITLy, choose a personal or team workspace, open its home, run workflows, revisit own runs or review permitted approvals, and return to the same workspace." src="docs/images/journey-user-light.svg">
 </picture>
+
+<details>
+<summary>Member walkthrough — 12 screenshots</summary>
+
+**1. Open a workspace bookmark.** Hoverseer requires a live HITLy session before displaying workspace data.
+
+![Open a workspace bookmark](docs/images/journeys/user/01-sign-in-required.png)
+
+**2. Sign in.** Use the native HITLy login. No credentials have been entered in this screenshot.
+
+![Sign in](docs/images/journeys/user/02-native-login.png)
+
+**3. Personal workspace.** The workspace home shows the active identity, available tools and personal run history.
+
+![Personal workspace](docs/images/journeys/user/03-personal-workspace.png)
+
+**4. Switch to a shared workspace.** The picker changes the workspace URL. Ordinary members do not see Studio; the personal workspace owner does.
+
+![Switch to a shared workspace](docs/images/journeys/user/04-team-member.png)
+
+**5. Choose Article review.** Return to the personal workspace, select Article review and supply the headline and draft.
+
+![Choose Article review](docs/images/journeys/user/05-workflow-input.png)
+
+**6. Start the workflow.** The run stays running while Temporal waits for the human decision.
+
+![Start the workflow](docs/images/journeys/user/06-awaiting-approval.png)
+
+**7. Open the inbox.** The reviewer opens the HITLy inbox for that workspace. Approval access follows native project permissions.
+
+![Open the inbox](docs/images/journeys/user/07-inbox.png)
+
+**8. Review the draft.** Inspect the request and its context. Accept or reject according to the review.
+
+![Review the draft](docs/images/journeys/user/08-review-request.png)
+
+**9. Decision recorded.** HITLy records the acceptance and resumes the same Temporal execution.
+
+![Decision recorded](docs/images/journeys/user/09-decision-recorded.png)
+
+**10. Completed workflow.** The original run finishes with the result `ready_to_publish`.
+
+![Completed workflow](docs/images/journeys/user/10-completed-run.png)
+
+**11. Reopen the run.** The workspace-scoped run URL can be bookmarked and opened again by its initiating user.
+
+![Reopen the run](docs/images/journeys/user/11-run-bookmark.png)
+
+**12. Return to the workspace.** My recent runs lists the completed article review alongside the user's other recent executions.
+
+![Return to the workspace](docs/images/journeys/user/12-my-runs.png)
+
+</details>
 
 ### Workspace owner / administrator
 
@@ -31,6 +86,27 @@ In managed workspace mode, users start at **[localhost:8081](http://localhost:80
   <img alt="Workspace administrator journey: sign in with a live HITLy owner or admin role, manage memberships and approval projects in HITLy or edit and save workflows in Studio, then ask a deployment administrator to validate and reload before members execute the updated definitions." src="docs/images/journey-workspace-admin-light.svg">
 </picture>
 
+<details>
+<summary>Workspace administrator walkthrough — 4 screenshots</summary>
+
+**1. Manage membership.** A workspace owner uses native HITLy team settings to invite and manage users.
+
+![Manage membership](docs/images/journeys/workspace-admin/01-memberships.png)
+
+**2. Edit and save in Studio.** The owner edits a workflow in the protected Studio instance. Saved YAML is scoped to the workspace.
+
+![Edit and save in Studio](docs/images/journeys/workspace-admin/02-studio-save.png)
+
+**3. Saved changes awaiting deployment.** The workspace home shows that the saved definitions differ from the loaded API catalog.
+
+![Saved changes awaiting deployment](docs/images/journeys/workspace-admin/03-awaiting-deployment.png)
+
+**4. Verify deployment.** After operator validation and reload, the saved definitions match the loaded API catalog.
+
+![Verify deployment](docs/images/journeys/workspace-admin/04-reloaded.png)
+
+</details>
+
 ### Deployment administrator
 
 <picture>
@@ -38,6 +114,31 @@ In managed workspace mode, users start at **[localhost:8081](http://localhost:80
   <source media="(prefers-color-scheme: light)" srcset="docs/images/journey-deployment-admin-light.svg">
   <img alt="Deployment administrator journey: initialize managed mode and start Docker, sign in and create or invite users in HITLy, provision each workspace with owner or admin credentials, verify workspace checks, then maintain it with inventory, status, check, reload and configure commands. Host access is separate from HITLy roles." src="docs/images/journey-deployment-admin-light.svg">
 </picture>
+
+<details>
+<summary>Deployment administrator walkthrough — 2 screenshots and CLI</summary>
+
+**1. Shared Homepage.** One shared launchpad links to the application and administrative tools. Raw Temporal Web and legacy Studio ports are hidden in workspace mode.
+
+![Shared Homepage](docs/images/journeys/operator/01-shared-homepage.png)
+
+**2. Optional credential access.** Infisical can restrict machine identity access to a workspace's credential project. No secret values are shown.
+
+![Optional credential access](docs/images/journeys/operator/02-optional-vault-access.png)
+
+Provision and maintain workspaces on the deployment host (not through the browser):
+
+```bash
+./hoverseer docker workspace add WORKSPACE_ID
+./hoverseer docker workspace list
+./hoverseer docker workspace status WORKSPACE_ID
+./hoverseer docker workspace check WORKSPACE_ID
+./hoverseer docker reload WORKSPACE_ID
+```
+
+Use your own workspace owner/admin credentials for provisioning, and finish active runs before reload. Host access is separate from HITLy roles.
+
+</details>
 
 A personal or shared workspace must be provisioned before it can execute workflows. Run history is private to the initiating user; approvals follow HITLy permissions. Saved Studio changes require operator validation and reload. Workspace isolation is for trusted teams, not a sandbox for hostile tenants.
 
@@ -100,7 +201,7 @@ For new managed deployments, run `./hoverseer init --workspace` and `./hoverseer
 
 ## Tour
 
-For a current visual tour, open the latest successful [Checks workflow](https://github.com/tbrandenburg/hoverseer/actions/workflows/checks.yml) and download the **user-journey** artifact. Its numbered PNGs and README capture the real chronological workspace login, execution, approval and return flow, plus administrator authoring and maintenance views. The existing screenshots below show the original single-environment article-review walkthrough. For the actual multiuser experience, see the `smoke-diagnostics` artifact from the latest successful [Checks workflow](https://github.com/tbrandenburg/hoverseer/actions/workflows/checks.yml), which contains personal and team Workflows pages, protected Studio editing, approval details and Infisical project access screens.
+For the workspace-based experience, see the [user journeys above](#user-journeys). The screenshots below show the original single-environment article-review walkthrough.
 
 ### 1. Start at the dashboard
 
