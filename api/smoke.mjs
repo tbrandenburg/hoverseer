@@ -122,7 +122,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   const afterRestart = await initialIdentity();
   assert.equal(afterRestart.identity.id, initialAdmin.identity.id);
   assert.equal(afterRestart.identity.workspace.id, initialAdmin.identity.workspace.id);
-  assert.match(await readFile('.env', 'utf8'), /^HITLY_ADMIN_BOOTSTRAP=0$/m);
+  assert.ok(/^HITLY_ADMIN_BOOTSTRAP=0$/m.test(await readFile('.env', 'utf8')), 'Bootstrap remains completed');
 
   console.log('Checking Homepage, Studio and public workflow catalog');
   await page.goto('http://localhost:8082/', { waitUntil: 'domcontentloaded' });
