@@ -776,7 +776,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   const deniedInbox = await context.request.get(hitly + '/inbox?workspaceId=' + bob.identity.workspace.id);
   assert.equal(deniedInbox.status(), 404);
   assert.equal((await fetch(api + '/v1/workspaces', { headers: auth })).status, 403);
-  const memberships = await json(api + '/v1/workspaces', { headers: bob.headers });
+  const memberships = await json(api + '/v1/workspaces', { headers: bobPrivate });
   assert.ok(!memberships.workspaces.some(w => w.id === teamId), 'Revoked membership stays out of picker');
   // Restore native selection for the unchanged legacy smoke journey.
   await page.goto(hitly + '/inbox', { waitUntil: 'networkidle' });
@@ -840,6 +840,8 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.equal((await context.request.get(studioA + '/api/workflows/%2e%2e%2fworkspace-b')).ok(), false);
 
   // Real browser editor save, not a simulated Studio API or DOM.
+  await page.goto(aliceHome + '/workflows', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'Refund review', exact: true }).click();
   await page.locator('#edit-link').click();
   await page.waitForURL(studioA + '/workflows/refund-review');
   await page.waitForLoadState('networkidle');
@@ -851,8 +853,8 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   });
   await page.reload({ waitUntil: 'networkidle' });
   assert.equal(await page.getByRole('textbox', { name: 'Title', exact: true }).inputValue(), 'Alice protected edit');
-  await page.getByText('Workspace: workspace-a', { exact: true }).waitFor();
-  assert.equal(await page.getByRole('link', { name: 'Back to Hoverseer' }).getAttribute('href'), api + '/workflows');
+  await page.getByText('Workspace: ' + alice.identity.workspace.name, { exact: true }).waitFor();
+  assert.equal(await page.getByRole('link', { name: 'Back to Hoverseer' }).getAttribute('href'), aliceHome);
   await page.screenshot({ path: artifacts + '/screenshots/protected-studio.png', fullPage: true });
   const studioNodes = await context.newPage();
   await studioNodes.goto(studioA + '/workflows/article-review/articleReview', { waitUntil: 'networkidle' });
