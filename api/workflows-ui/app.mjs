@@ -319,9 +319,10 @@ function setup() {
       }
       executionNamespace = identity.executionNamespace ?? namespace;
       find('execution-context').textContent = identity.workspaceExecution
-        ? `Runs belong to their initiating user. Execution namespace: ${executionNamespace}.`
+        ? 'Runs are private to the person who starts them.'
         : 'Workflow resources are still shared.';
       if (identity.workspaceExecution) studioUrl = identity.studioUrl;
+      if (identity.workspaceExecution && !studioUrl) find('execution-context').textContent += ' Workspace administrators manage workflow definitions.';
       find('studio-link').hidden = !studioUrl;
       if (studioUrl) {
         find('studio-link').href = studioUrl;

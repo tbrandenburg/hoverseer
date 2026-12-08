@@ -29,7 +29,15 @@ test('appending a workspace preserves existing resource names and ports', () => 
 });
 
 test('invalid, duplicate, traversal and manually paired workspace IDs are refused', () => {
-  for (const ids of [[], [alice, alice], ['../other'], ['workspace-a'], ['ws_A'], { [alice]: 'workspace-b' }]) {
+  for (const ids of [[alice, alice], ['../other'], ['workspace-a'], ['ws_A'], { [alice]: 'workspace-b' }]) {
     assert.throws(() => renderCompose(ids));
   }
+});
+
+test('an empty managed deployment rejects unprovisioned user execution without legacy Studio or Temporal ports', () => {
+  const generated = renderCompose([]);
+  assert.ok(generated.includes('HOVERSEER_WORKSPACE_NAMESPACES: ' + JSON.stringify('{}')));
+  assert.ok(generated.includes('ports: !reset []'));
+  assert.ok(!generated.includes('cruncher-ws-'));
+  assert.ok(!generated.endsWith('volumes:\n'));
 });

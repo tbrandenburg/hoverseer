@@ -6,7 +6,7 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 usage() {
   cat <<'USAGE'
 Usage
-  ./hoverseer init
+  ./hoverseer init [--workspace]
   ./hoverseer docker up|configure|reload|stop
   ./hoverseer docker workspace add WORKSPACE_ID
   ./hoverseer docker configure|reload WORKSPACE_NAMESPACE
@@ -18,7 +18,14 @@ USAGE
 }
 
 if [[ ${1:-} == init ]]; then
+  if [[ $# -gt 2 || ( $# -eq 2 && $2 != --workspace ) ]]; then usage; exit 2; fi
+  managed=0
+  if [[ ${2:-} == --workspace ]]; then managed=1; fi
   if [[ -e .env ]]; then
+    if [[ $managed == 1 ]]; then
+      printf '%s\n' 'Existing installation: no automatic workspace migration.' >&2
+      exit 2
+    fi
     if ! grep -q '^HOVERSEER_API_TOKEN=' .env; then
       api_token=$(openssl rand -hex 32)
       printf '\nHOVERSEER_API_TOKEN=%s\n' "$api_token" >> .env
@@ -29,6 +36,15 @@ if [[ ${1:-} == init ]]; then
     exit 0
   fi
   umask 077
+  if [[ $managed == 1 ]]; then
+    if [[ -e .workspaces || -e workspace-data ]]; then
+      printf '%s\n' 'Existing workspace resources: refusing to initialize over them.' >&2
+      exit 2
+    fi
+    mkdir -m 700 .workspaces
+    mkdir -m 755 workspace-data
+    printf '[]\n' > .workspaces/ids.json
+  fi
   auth_secret=$(openssl rand -hex 32)
   db_password=$(openssl rand -hex 24)
   api_token=$(openssl rand -hex 32)
@@ -37,10 +53,15 @@ if [[ ${1:-} == init ]]; then
     printf 'BETTER_AUTH_SECRET=%s\n' "$auth_secret"
     printf 'POSTGRES_PASSWORD=%s\n' "$db_password"
     printf 'HITLY_ADMIN_EMAIL=admin@example.test\nHITLY_ADMIN_PASSWORD=%s\nHITLY_ADMIN_BOOTSTRAP=1\n' "$admin_password"
-    printf 'HITLY_PROJECT_BOOTSTRAP=1\nHITLY_PROJECT_ID=\nHITLY_API_KEY=\n'
+    printf 'HITLY_PROJECT_BOOTSTRAP=%s\nHITLY_PROJECT_ID=\nHITLY_API_KEY=\n' "$((1 - managed))"
+    if [[ $managed == 1 ]]; then printf 'HITLY_SIGNUP_ENABLED=false\n'; fi
     printf 'HOVERSEER_API_TOKEN=%s\n' "$api_token"
   } > .env
-  printf '%s\n' 'Created .env with initial HITLy login credentials. Docker startup will connect the approval inbox.'
+  if [[ $managed == 1 ]]; then
+    printf '%s\n' 'Created managed workspace configuration. Docker startup creates the initial account; provision workspaces explicitly.'
+  else
+    printf '%s\n' 'Created .env with initial HITLy login credentials. Docker startup will connect the approval inbox.'
+  fi
   exit 0
 fi
 
@@ -94,7 +115,13 @@ docker_compose() {
   if grep -q '^INFISICAL_ENCRYPTION_KEY=.' .env; then
     files+=(-f compose.infisical.yaml)
   fi
-  docker compose "${files[@]}" "$@"
+  # Native initial signup needs to be enabled only until the initial account
+  # exists. The HITLy port is loopback-only during this bootstrap.
+  if grep -qx 'HITLY_ADMIN_BOOTSTRAP=1' .env && grep -qx 'HITLY_SIGNUP_ENABLED=false' .env; then
+    HITLY_SIGNUP_ENABLED=true docker compose "${files[@]}" "$@"
+  else
+    docker compose "${files[@]}" "$@"
+  fi
 }
 
 # Fresh installs opt in; older configurations can explicitly request project setup.
@@ -132,6 +159,9 @@ bootstrap_hitly() (
     sed 's/^HITLY_ADMIN_BOOTSTRAP=1$/HITLY_ADMIN_BOOTSTRAP=0/' .env > "$tmp"
   fi
   mv -- "$tmp" .env
+  if [[ $account == 1 ]] && grep -qx 'HITLY_SIGNUP_ENABLED=false' .env; then
+    docker_compose up -d --no-deps --force-recreate hotl
+  fi
   if [[ $project == 1 ]]; then
     docker_compose up -d --no-deps --force-recreate cruncher approval-gateway
     printf '%s\n' 'HITLy approval project ready. Login credentials are in .env.'
@@ -243,9 +273,9 @@ case "$backend:$action" in
       exit 2
     fi
     trap 'rmdir .workspaces/.provision-lock' EXIT
-    printf '%s' 'HITLy owner email: ' >&2
+    printf '%s' 'HITLy workspace owner/admin email: ' >&2
     read -r email
-    printf '%s' 'HITLy owner password: ' >&2
+    printf '%s' 'HITLy workspace owner/admin password: ' >&2
     read -rs password
     printf '\n' >&2
     printf '%s\n%s\n' "$email" "$password" | node deploy/provision-workspace.mjs "$4"

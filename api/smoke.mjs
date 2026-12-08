@@ -516,7 +516,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   const addWorkspace = (email, password) => spawnSync('./hoverseer', ['docker', 'workspace', 'add', generatedId], {
     input: email + '\n' + password + '\n', encoding: 'utf8', timeout: 240_000, maxBuffer: 2 * 1024 * 1024,
   });
-  assert.equal(addWorkspace('ci-alice@example.com', alice.password).status, 1, 'Non-owner provisioning denied');
+  assert.equal(addWorkspace('ci-alice@example.com', alice.password).status, 1, 'Non-member provisioning denied');
   assert.equal(addWorkspace(adminEmail, adminPassword).status, 0, 'Workspace owner provisions resources');
   const generatedSecretPath = '.workspaces/' + generatedNamespace + '.env';
   const generatedSecret = await readFile(generatedSecretPath, 'utf8');
@@ -705,7 +705,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.equal((await (await fetch(api + '/v1/me', { headers: unconfigured.headers })).json()).executionNamespace, null);
   assert.equal((await fetch(api + '/v1/workflows/refund-review/runs', post(refund, unconfigured.headers))).status, 403);
   await page.goto(api + '/workflows', { waitUntil: 'domcontentloaded' });
-  await page.locator('#execution-context').filter({ hasText: 'workspace-a' }).waitFor();
+  await page.locator('#workspace-name').filter({ hasText: alice.identity.workspace.name }).waitFor();
   await page.getByRole('button', { name: 'Refund review', exact: true }).click();
   await page.locator('#fields input').nth(0).fill('scoped-browser');
   await page.locator('#fields input').nth(1).fill('5000');
@@ -739,7 +739,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await foreignRunPage.close();
   const teamWorkflows = await teamContext.newPage();
   await teamWorkflows.goto(api + '/workflows', { waitUntil: 'domcontentloaded' });
-  await teamWorkflows.locator('#execution-context').filter({ hasText: 'workspace-team' }).waitFor();
+  await teamWorkflows.locator('#workspace-name').filter({ hasText: team.identity.workspace.name }).waitFor();
   await teamWorkflows.getByRole('button', { name: 'Refund review', exact: true }).waitFor();
   await teamWorkflows.screenshot({ path: artifacts + '/screenshots/team-workflows.png', fullPage: true });
   await teamWorkflows.close();
@@ -754,6 +754,8 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   const pinnedTeam = await context.newPage();
   await pinnedTeam.goto(teamHome + '/workflows', { waitUntil: 'domcontentloaded' });
   await pinnedTeam.locator('#workspace-name').filter({ hasText: team.identity.workspace.name }).waitFor();
+  assert.equal(await pinnedTeam.locator('#studio-link').isVisible(), false);
+  assert.equal(await pinnedTeam.locator('#edit-link').isVisible(), false);
   await page.locator('#workflows-card').click();
   await page.locator('#workspace-name').filter({ hasText: alice.identity.workspace.name }).waitFor();
   await page.locator('#workspace-picker').waitFor();
@@ -808,7 +810,8 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.equal((await bobContext.request.get(studioA + definitionPath)).status(), 403);
   assert.equal((await bobContext.request.get(studioA + '/workflows/refund-review')).status(), 403);
   assert.equal((await bobContext.request.get(studioB + definitionPath)).status(), 200);
-  assert.equal((await context.request.get(studioTeam + definitionPath)).status(), 200);
+  assert.equal((await context.request.get(studioTeam + definitionPath)).status(), 403, 'Ordinary team member cannot author');
+  assert.equal((await context.request.get(api + '/v1/studio-context/workspace-team')).status(), 403);
   assert.equal((await teamContext.request.get(studioTeam + definitionPath)).status(), 200);
   assert.equal((await bobContext.request.get(studioTeam + definitionPath)).status(), 403);
   assert.equal((await unconfiguredContext.request.get(studioA + definitionPath)).status(), 403);

@@ -8,7 +8,7 @@ export function namespaceFor(id) {
 }
 
 export function workspaceEntries(ids) {
-  if (!Array.isArray(ids) || !ids.length || ids.length > 1000) throw new Error('Expected 1–1000 workspace IDs');
+  if (!Array.isArray(ids) || ids.length > 1000) throw new Error('Expected 0–1000 workspace IDs');
   const seen = new Set();
   return ids.map((id, index) => {
     const namespace = namespaceFor(id);
@@ -88,7 +88,7 @@ export function renderCompose(ids) {
       '    restart: on-failure',
     );
   }
-  lines.push('volumes:', ...entries.map(({ namespace }) => '  cruncher-' + namespace + '-data:'));
+  if (entries.length) lines.push('volumes:', ...entries.map(({ namespace }) => '  cruncher-' + namespace + '-data:'));
   return lines.join('\n') + '\n';
 }
 
