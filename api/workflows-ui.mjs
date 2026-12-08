@@ -38,6 +38,7 @@ export function installWorkflowsUi(app, {
     .header('X-Content-Type-Options', 'nosniff')
     .type('text/html; charset=utf-8')
     .send(page);
+  app.get('/', options, servePage);
   app.get('/workflows', options, servePage);
   app.get('/w/:workspaceId', options, servePage);
   app.get('/w/:workspaceId/workflows', options, servePage);

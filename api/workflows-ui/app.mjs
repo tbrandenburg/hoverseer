@@ -71,7 +71,7 @@ function setup() {
   const find = id => document.getElementById(id);
   const { hitly, studio, temporal, namespace } = document.body.dataset;
   const requestedWorkspace = workspaceFromPath(window.location.pathname);
-  const explicitHome = Boolean(requestedWorkspace && !window.location.pathname.replace(/\/$/, '').endsWith('/workflows'));
+  const explicitHome = window.location.pathname === '/' || Boolean(requestedWorkspace && !window.location.pathname.replace(/\/$/, '').endsWith('/workflows'));
   find('retry-sign-in').addEventListener('click', () => window.location.reload());
   find('account-link').href = hitly;
   find('workspace-switch').href = joinedUrl(hitly, 'inbox');
@@ -262,12 +262,12 @@ function setup() {
         const home = workspacePath(workspaceId);
         find('home-link').href = home;
         find('workflows-card').href = workspacePath(workspaceId, true);
-        find('approvals-card').href = joinedUrl(hitly, 'inbox');
+        // Native HITLy inbox still follows its own shared selection until the checked handoff is available.
         find('openapi-link').hidden = true;
         find('page-title').textContent = explicitHome ? identity.workspace.name : 'Workflows';
         document.title = (explicitHome ? identity.workspace.name : 'Workflows · ' + identity.workspace.name) + ' · Hoverseer';
         // A bookmark retains its workspace even if HITLy's shared cookie changes.
-        if (!requestedWorkspace) window.history.replaceState(null, '', workspacePath(workspaceId, true) + window.location.search);
+        if (!requestedWorkspace) window.history.replaceState(null, '', workspacePath(workspaceId, !explicitHome) + window.location.search);
       }
       if (identity.executionNamespace === null) {
         find('execution-context').textContent = 'Execution is not configured for this workspace.';

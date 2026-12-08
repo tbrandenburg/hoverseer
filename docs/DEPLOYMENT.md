@@ -101,7 +101,7 @@ Open Studio and Temporal Web on localhost through Compose or kubectl port forwar
 
 ## Workspace navigation
 
-In workspace execution mode, `/workflows` opens the currently selected HITLy workspace and pins the browser URL to `/w/WORKSPACE_ID/workflows`. `/w/WORKSPACE_ID` is its bookmarkable home; the workspace in the URL is checked live, not inferred from a changing browser cookie. Studio displays the HITLy workspace name and links back to that exact home. Sign in with HITLy in a separate tab and return to the original bookmark. The shared Homepage remains an infrastructure dashboard. The legacy single-environment mode still shares workflow resources.
+In workspace execution mode, `/` opens the active workspace home and `/workflows` opens the currently selected HITLy workspace and pins the browser URL to `/w/WORKSPACE_ID/workflows`. `/w/WORKSPACE_ID` is its bookmarkable home; the workspace in the URL is checked live, not inferred from a changing browser cookie. Studio displays the HITLy workspace name and links back to that exact home. Sign in with HITLy in a separate tab and return to the original bookmark. The shared Homepage remains an infrastructure dashboard. The legacy single-environment mode still shares workflow resources.
 
 ## Generated workspace configuration (Docker Compose)
 
