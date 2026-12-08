@@ -634,6 +634,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.equal(await finalHome.locator('a[href*=":8233"]').count(), 0);
   assert.equal(await finalHome.locator('a[href*=":3000"]').count(), 0);
   await finalHome.screenshot({ path: artifacts + '/screenshots/homepage-multiuser.png', fullPage: true });
+  await finalHome.locator('a[href*="8081/workflows"]').first().waitFor();
   await capture(finalHome, 'operator/01-shared-homepage', '01. The shared infrastructure launchpad, with raw Temporal and legacy Studio ports hidden.');
   await finalHome.close();
   assert.equal(await fetch('http://localhost:8233/', { signal: AbortSignal.timeout(3000) }).then(() => true).catch(() => false), false);
@@ -704,12 +705,14 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await tourPage.reload({ waitUntil: 'domcontentloaded' });
   await tourPage.locator('#workspace-home').waitFor();
   await tourPage.locator('#workspace-picker').waitFor();
+  await tourPage.locator('#recent-list li').first().waitFor();
   await capture(tourPage, 'user/03-personal-workspace', '03. Personal workspace home, with tools and the authorized workspace picker.');
   await tourPage.locator('#workspace-picker').selectOption(teamId);
   await tourPage.waitForURL(api + '/w/' + teamId);
   await tourPage.locator('#workspace-name').filter({ hasText: team.identity.workspace.name }).waitFor();
   await tourPage.locator('#workspace-picker').waitFor();
   assert.equal(await tourPage.locator('#studio-card').isVisible(), false);
+  await tourPage.locator('#recent-list li').first().waitFor();
   await capture(tourPage, 'user/04-team-member', '04. Shared workspace as an ordinary member; Studio is not available.');
   await tourPage.locator('#workspace-picker').selectOption(alice.identity.workspace.id);
   await tourPage.waitForURL(tourHome);
@@ -752,13 +755,18 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await capture(tourReview, 'user/09-decision-recorded', '09. HITLy records acceptance and signals the same Temporal execution.');
   await tourReview.close();
   await tourPage.locator('#run-status').filter({ hasText: 'COMPLETED' }).waitFor({ timeout: 120_000 });
+  await tourPage.locator('#run-result').filter({ hasText: 'ready_to_publish' }).waitFor();
   await capture(tourPage, 'user/10-completed-run', '10. The original workspace run completes with its result.');
   const tourPermalink = await tourPage.locator('#run-permalink').getAttribute('href');
   await tourPage.goto(api + tourPermalink, { waitUntil: 'domcontentloaded' });
   await tourPage.locator('#run-status').filter({ hasText: 'COMPLETED' }).waitFor();
   await capture(tourPage, 'user/11-run-bookmark', '11. Reopen the completed run at its workspace-scoped permalink.');
   await tourPage.goto(tourHome, { waitUntil: 'domcontentloaded' });
-  await tourPage.locator('#recent-list a[href="' + tourPermalink + '"]').waitFor();
+  await eventually('Completed run appears in personal history', async () => {
+    await tourPage.reload({ waitUntil: 'domcontentloaded' });
+    const listed = tourPage.locator('#recent-list a[href="' + tourPermalink + '"]');
+    return listed.waitFor({ timeout: 5000 }).then(() => true).catch(() => false);
+  });
   await capture(tourPage, 'user/12-my-runs', '12. Return to the personal workspace and find the execution in My recent runs.');
   await tourContext.close();
 
