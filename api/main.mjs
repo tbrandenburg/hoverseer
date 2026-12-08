@@ -2,6 +2,7 @@ import { Client, Connection } from '@temporalio/client';
 import { buildServer } from './server.mjs';
 import { parseWorkspaceNamespaces, loadWorkspaceExecutions } from './execution.mjs';
 import { loadCatalog } from './catalog.mjs';
+import { ensureRunHistoryIndex } from './run-history-index.mjs';
 
 const connection = Connection.lazy({
   address: process.env.TEMPORAL_ADDRESS ?? 'temporal:7233',
@@ -13,7 +14,19 @@ const storageDir = process.env.ZIGFLOW_STORAGE_DIR ?? '/workflows';
 const catalogFile = process.env.HOVERSEER_CATALOG ?? '/config/managed-workflows.yaml';
 const mapping = parseWorkspaceNamespaces(process.env.HOVERSEER_WORKSPACE_NAMESPACES, namespace);
 const catalog = await loadCatalog(catalogFile, storageDir);
+const historyNamespaces = new Set();
+// A catalog preflight must remain read-only. Registration is idempotent and
+// only attempted during opted-in Docker startup.
+if (process.argv[2] !== '--check-catalog' && process.env.HOVERSEER_RUN_HISTORY === 'true' && mapping) {
+  for (const ns of mapping.values()) {
+    try {
+      if (await ensureRunHistoryIndex(connection, ns)) historyNamespaces.add(ns);
+    } catch { /* execution remains usable if optional visibility is unavailable */ }
+    if (!historyNamespaces.has(ns)) console.warn('Recent runs unavailable for namespace ' + ns);
+  }
+}
 const workspaceExecutions = await loadWorkspaceExecutions(mapping, {
+  historyNamespaces,
   root: process.env.HOVERSEER_WORKSPACE_ROOT ?? '/workspace-data',
   catalog,
   createClient: namespace => new Client({ connection, namespace }),

@@ -641,7 +641,15 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await complete('Alice namespace', mappedAlice, 'approved-workspace-a', alice.headers);
   await complete('Bob namespace', mappedBob, 'approved-workspace-b', bobPrivate);
   await complete('Shared namespace (Alice)', mappedTeam, 'approved-workspace-team', teamHeaders);
-  await complete('Shared namespace (owner)', await mappedStart(team.headers), 'approved-workspace-team', team.headers);
+  const ownerTeamRun = await mappedStart(team.headers);
+  await complete('Shared namespace (owner)', ownerTeamRun, 'approved-workspace-team', team.headers);
+  const recentTeam = await eventually('Indexed personal runs in shared workspace', async () => {
+    const rows = await json(api + '/v1/workspace/runs', { headers: teamHeaders });
+    return rows.some(r => r.workflowId === mappedTeam.workflowId) ? rows : null;
+  });
+  assert.ok(!recentTeam.some(r => [ownerTeamRun.workflowId, mappedAlice.workflowId, mappedBob.workflowId].includes(r.workflowId)));
+  assert.equal((await fetch(api + '/v1/workspace/runs', { headers: inWorkspace({ headers: bobPrivate }, teamId) })).status, 403);
+  assert.equal((await fetch(api + '/v1/workspace/runs', { headers: auth })).status, 403);
   assert.equal((await fetch(api + mappedAlice.statusUrl, { headers: bobPrivate })).status, 404);
   assert.equal((await fetch(api + mappedAlice.statusUrl, { headers: teamHeaders })).status, 404);
   assert.equal((await fetch(api + mappedAlice.statusUrl, { headers: auth })).status, 404);

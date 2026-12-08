@@ -131,6 +131,7 @@ services:
     environment:
       TEMPORAL_ADDRESS: temporal:7233
       HOVERSEER_CATALOG: /catalog/catalog.yaml
+      HOVERSEER_RUN_HISTORY: ${HOVERSEER_RUN_HISTORY:-true}
       HOVERSEER_STUDIO_URL: ${HOVERSEER_STUDIO_URL:-http://localhost:3000}
       HOVERSEER_TEMPORAL_WEB_URL: ${HOVERSEER_TEMPORAL_WEB_URL:-http://localhost:8233}
       HITLY_URL: http://hotl:3001
