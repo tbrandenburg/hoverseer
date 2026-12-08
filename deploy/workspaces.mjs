@@ -1,5 +1,5 @@
 // One ordered list of HITLy IDs drives every generated execution binding.
-import { readFileSync } from 'node:fs';
+import { readFileSync, lstatSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export function namespaceFor(id) {
@@ -79,6 +79,7 @@ export function renderCompose(ids) {
       '      TEMPORAL_ADDRESS: temporal:7233',
       '      TEMPORAL_NAMESPACE: ' + ns,
       '      HOVERSEER_HITLY_WORKSPACE_ID: ' + id,
+      '      HITLY_URL: http://hotl:3001',
       '    volumes:',
       '      - cruncher-' + ns + '-data:/var/lib/hoverseer/workspaces',
       '    depends_on:',
@@ -93,5 +94,15 @@ export function renderCompose(ids) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const ids = JSON.parse(readFileSync(process.argv[2] ?? '.workspaces/ids.json', 'utf8'));
+  // Mounts and credential paths must be real resources, never symlinks.
+  if (!lstatSync('.workspaces').isDirectory() || !lstatSync('workspace-data').isDirectory()) {
+    throw Error('Invalid workspace resource roots');
+  }
+  for (const { namespace } of workspaceEntries(ids)) {
+    if (!lstatSync('workspace-data/' + namespace).isDirectory() ||
+        !lstatSync('.workspaces/' + namespace + '.env').isFile()) {
+      throw Error('Invalid workspace resource binding: ' + namespace);
+    }
+  }
   process.stdout.write(renderCompose(ids));
 }

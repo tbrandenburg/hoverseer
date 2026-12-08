@@ -1,7 +1,8 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile, readdir } from 'node:fs/promises';
 import { parseEnv } from 'node:util';
 
-const files = ['.env', ...['a', 'b', 'team'].map(suffix => 'cruncher/.env.infisical-' + suffix)];
+const generated = (await readdir('.workspaces').catch(() => [])).filter(name => /^ws-[0-9a-f]{32}\.env$/.test(name));
+const files = ['.env', ...generated.map(name => '.workspaces/' + name), ...['a', 'b', 'team'].map(suffix => 'cruncher/.env.infisical-' + suffix)];
 const values = (await Promise.all(files.map(async file => Object.values(parseEnv(await readFile(file, 'utf8').catch(() => ''))))))
   .flat().filter(value => value.length >= 8).sort((a, b) => b.length - a.length);
 let log = await readFile(process.argv[2], 'utf8');

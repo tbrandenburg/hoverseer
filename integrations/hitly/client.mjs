@@ -58,3 +58,28 @@ export function createHitlyClient({
 
   return { configured, request };
 }
+
+/** Verify an ingest key belongs to the expected HITLy workspace and Temporal binding. */
+export async function validateHitlyBinding({
+  url = 'http://hotl:3001', projectId, apiKey, workspaceId, namespace,
+  temporalAddress = 'temporal:7233', fetchImpl = fetch,
+}) {
+  if (!/^ws_[0-9a-f]{32}$/.test(workspaceId ?? '') || namespace !== workspaceId.replace('_', '-') ||
+      !/^prj_[0-9a-f]{32}$/.test(projectId ?? '') || !/^hitly_[A-Za-z0-9_-]{32}$/.test(apiKey ?? '')) {
+    throw new Error('Invalid workspace approval binding');
+  }
+  try {
+    const response = await fetchImpl(new URL('/api/v1/projects/' + projectId + '/binding', url), {
+      headers: { authorization: 'Bearer ' + apiKey }, redirect: 'error', cache: 'no-store',
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) throw new Error('Binding request refused');
+    const actual = await response.json();
+    if (actual.projectId !== projectId || actual.workspaceId !== workspaceId || actual.namespace !== namespace ||
+        actual.plugin !== 'temporal' || actual.status !== 'live' || actual.address !== temporalAddress) {
+      throw new Error('Binding mismatch');
+    }
+  } catch {
+    throw new Error('HITLy workspace approval binding could not be verified');
+  }
+}
