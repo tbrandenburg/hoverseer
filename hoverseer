@@ -68,13 +68,26 @@ require_env() {
 }
 
 workspace_mode() {
-  [[ -n ${HOVERSEER_WORKSPACE_NAMESPACES:-} ]] || grep -q '^HOVERSEER_WORKSPACE_NAMESPACES=.' .env
+  [[ -f .workspaces/ids.json ]] || [[ -n ${HOVERSEER_WORKSPACE_NAMESPACES:-} ]] || grep -q '^HOVERSEER_WORKSPACE_NAMESPACES=.' .env
 }
 
 docker_compose() {
   require_env
   local files=(-f compose.yaml)
-  if workspace_mode; then
+  if [[ -f .workspaces/ids.json ]]; then
+    if [[ -n ${HOVERSEER_WORKSPACE_NAMESPACES:-} ]] || grep -q '^HOVERSEER_WORKSPACE_NAMESPACES=.' .env; then
+      printf '%s\n' 'Generated and legacy workspace configuration cannot be mixed.' >&2
+      return 2
+    fi
+    local generated
+    generated=$(mktemp .workspaces/compose.XXXXXX)
+    if ! node deploy/workspaces.mjs > "$generated"; then
+      rm -f -- "$generated"
+      return 2
+    fi
+    mv -- "$generated" .workspaces/compose.yaml
+    files+=(-f .workspaces/compose.yaml)
+  elif workspace_mode; then
     files+=(-f compose.workspaces.yaml)
   fi
   if grep -q '^INFISICAL_ENCRYPTION_KEY=.' .env; then
@@ -127,6 +140,10 @@ bootstrap_hitly() (
 )
 
 workspace_suffix() {
+  if [[ -f .workspaces/ids.json ]]; then
+    node --input-type=module -e 'import { workspaceEntries } from "./deploy/workspaces.mjs"; import { readFileSync } from "node:fs"; const entry = workspaceEntries(JSON.parse(readFileSync(".workspaces/ids.json", "utf8"))).find(e => e.id === process.argv[1] || e.namespace === process.argv[1]); if (!entry) process.exit(2); console.log(entry.namespace);' -- "$1"
+    return
+  fi
   if ! workspace_mode || [[ ! $1 =~ ^workspace-([a-z0-9][a-z0-9-]*)$ ]]; then
     printf '%s\n' 'Specify a configured namespace such as workspace-a.' >&2
     return 2

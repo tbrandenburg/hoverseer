@@ -48,6 +48,9 @@ lint-docker:
 		docker buildx build --check --build-arg BUILDKIT_DOCKERFILE_CHECK=error=true --file "$$dockerfile" .; \
 	done
 	POSTGRES_PASSWORD=checks-only BETTER_AUTH_SECRET=checks-only docker compose config --quiet
+	tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT; \
+		node --input-type=module -e 'import { renderCompose } from "./deploy/workspaces.mjs"; console.log(renderCompose(["ws_" + "a".repeat(32)]));' > "$tmp"; \
+		POSTGRES_PASSWORD=checks-only BETTER_AUTH_SECRET=checks-only docker compose -f compose.yaml -f "$tmp" config --quiet
 	POSTGRES_PASSWORD=checks-only BETTER_AUTH_SECRET=checks-only HOVERSEER_WORKSPACE_NAMESPACES='{}' docker compose -f compose.yaml -f compose.workspaces.yaml config --quiet
 	POSTGRES_PASSWORD=checks-only BETTER_AUTH_SECRET=checks-only HOVERSEER_WORKSPACE_NAMESPACES='{}' INFISICAL_ENCRYPTION_KEY=checks-only INFISICAL_AUTH_SECRET=checks-only INFISICAL_DB_PASSWORD=checks-only docker compose -f compose.yaml -f compose.workspaces.yaml -f compose.infisical.yaml config --quiet
 	POSTGRES_PASSWORD=checks-only BETTER_AUTH_SECRET=checks-only docker compose config --format json \

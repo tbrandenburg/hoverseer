@@ -99,6 +99,12 @@ Fresh single-environment Docker deployments perform this automatically. Use thes
 
 Open Studio and Temporal Web on localhost through Compose or kubectl port forwarding.
 
+## Generated workspace configuration (Docker Compose)
+
+For new trusted-team deployments, the generated overlay derives every namespace, directory, service name and Studio URL from a single ordered list of real HITLy workspace IDs in `.workspaces/ids.json`. Node.js 24 is required on the host for this mode. `./hoverseer docker up` regenerates `.workspaces/compose.yaml`; do not edit that output. IDs use HITLy's `ws_` plus 32 lowercase hexadecimal characters; namespace names replace the underscore with a hyphen. Studio ports start at 3100 and are stable when IDs are appended. Do not reorder or remove IDs from a deployed registry. Each worker reads its own optional `.workspaces/ws-….env` file. No secrets appear in the generated overlay.
+
+This first step provides deterministic configuration generation, not authenticated resource provisioning. Do not manually migrate a live legacy workspace into the generated layout: namespace, volume and workflow identities would change. Legacy configuration remains supported below and cannot be mixed with generated mode. Both remain trusted-team execution only.
+
 ## Optional static workspace execution (Docker Compose)
 
 The original single-environment stack still works. For a trusted internal multi-workspace deployment, use the included [Compose overlay](../compose.workspaces.yaml). It provides three example Studio instances and worker pairs (two personal workspaces and a shared team); reuse or copy a group when needed. It does not create resources dynamically.
