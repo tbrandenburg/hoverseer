@@ -36,10 +36,10 @@ if [[ ${1:-} == init ]]; then
     printf 'BETTER_AUTH_SECRET=%s\n' "$auth_secret"
     printf 'POSTGRES_PASSWORD=%s\n' "$db_password"
     printf 'HITLY_ADMIN_EMAIL=admin@example.test\nHITLY_ADMIN_PASSWORD=%s\nHITLY_ADMIN_BOOTSTRAP=1\n' "$admin_password"
-    printf 'HITLY_PROJECT_ID=\nHITLY_API_KEY=\n'
+    printf 'HITLY_PROJECT_BOOTSTRAP=1\nHITLY_PROJECT_ID=\nHITLY_API_KEY=\n'
     printf 'HOVERSEER_API_TOKEN=%s\n' "$api_token"
   } > .env
-  printf '%s\n' 'Created .env with initial HITLy login credentials. Fill in the project ID and API key after creating a project.'
+  printf '%s\n' 'Created .env with initial HITLy login credentials. Docker startup will connect the approval inbox.'
   exit 0
 fi
 
@@ -56,7 +56,7 @@ kube() {
 }
 
 configure_kubernetes() {
-  kube create secret generic hoverseer-config --from-env-file=<(grep -vE '^HITLY_ADMIN_(EMAIL|PASSWORD|BOOTSTRAP)=' .env) --dry-run=client -o yaml |
+  kube create secret generic hoverseer-config --from-env-file=<(grep -vE '^HITLY_(ADMIN_(EMAIL|PASSWORD|BOOTSTRAP)|PROJECT_BOOTSTRAP)=' .env) --dry-run=client -o yaml |
     kube apply --server-side --field-manager=hoverseer -f -
 }
 
@@ -83,17 +83,47 @@ docker_compose() {
   docker compose "${files[@]}" "$@"
 }
 
-# Only fresh configuration opts in. Once completed, never provision again.
+# Fresh installs opt in; older configurations can explicitly request project setup.
 bootstrap_hitly() (
-  grep -qx 'HITLY_ADMIN_BOOTSTRAP=1' .env || return 0
-  grep -E '^HITLY_ADMIN_(EMAIL|PASSWORD)=' .env |
-    docker_compose exec -T hotl node --input-type=module -e "$(cat deploy/bootstrap-hitly.mjs)"
-  local tmp
+  local account=0 project=0 output tmp project_id api_key
+  grep -qx 'HITLY_ADMIN_BOOTSTRAP=1' .env && account=1
+  if ! workspace_mode && [[ ${HITLY_PROJECT_BOOTSTRAP:-$(grep -x 'HITLY_PROJECT_BOOTSTRAP=1' .env | cut -d= -f2 || true)} == 1 ]]; then
+    if grep -q '^HITLY_PROJECT_ID=.' .env && grep -q '^HITLY_API_KEY=.' .env; then
+      project=0
+    elif grep -q '^HITLY_PROJECT_ID=.' .env || grep -q '^HITLY_API_KEY=.' .env; then
+      printf '%s\n' 'HITLy credentials are incomplete. Set both or clear both before requesting provisioning.' >&2
+      return 1
+    else
+      project=1
+    fi
+  fi
+  if [[ $account == 0 && $project == 0 ]]; then
+    return 0
+  fi
+  output=$(grep -E '^HITLY_ADMIN_(EMAIL|PASSWORD)=' .env |
+    docker_compose exec -T hotl node --input-type=module -e "$(cat deploy/bootstrap-hitly.mjs)" -- "$account" "$project")
   tmp=$(mktemp .env.XXXXXX)
   trap 'rm -f -- "$tmp"' EXIT
-  sed 's/^HITLY_ADMIN_BOOTSTRAP=1$/HITLY_ADMIN_BOOTSTRAP=0/' .env > "$tmp"
+  if [[ $project == 1 ]]; then
+    # The helper prints only two validated credential lines; never log them.
+    project_id=$(printf '%s\n' "$output" | sed -n 's/^HITLY_PROJECT_ID=//p')
+    api_key=$(printf '%s\n' "$output" | sed -n 's/^HITLY_API_KEY=//p')
+    if [[ ! $project_id =~ ^prj_[A-Za-z0-9_-]+$ || ! $api_key =~ ^hitly_[A-Za-z0-9_-]{32}$ ]]; then
+      printf '%s\n' 'HITLy provisioning returned invalid credentials.' >&2
+      return 1
+    fi
+    grep -vE '^HITLY_(ADMIN_BOOTSTRAP|PROJECT_BOOTSTRAP|PROJECT_ID|API_KEY)=' .env > "$tmp"
+    printf 'HITLY_ADMIN_BOOTSTRAP=0\nHITLY_PROJECT_BOOTSTRAP=0\nHITLY_PROJECT_ID=%s\nHITLY_API_KEY=%s\n' "$project_id" "$api_key" >> "$tmp"
+  else
+    sed 's/^HITLY_ADMIN_BOOTSTRAP=1$/HITLY_ADMIN_BOOTSTRAP=0/' .env > "$tmp"
+  fi
   mv -- "$tmp" .env
-  printf '%s\n' 'Initial HITLy account ready. Login credentials are in .env.'
+  if [[ $project == 1 ]]; then
+    docker_compose up -d --no-deps --force-recreate cruncher approval-gateway
+    printf '%s\n' 'HITLy approval project ready. Login credentials are in .env.'
+  else
+    printf '%s\n' 'Initial HITLy account ready. Login credentials are in .env.'
+  fi
 )
 
 workspace_suffix() {

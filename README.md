@@ -41,7 +41,7 @@ You need Bash, OpenSSL, Docker and Docker Compose v2.24.4 or later. Ports `3000`
 git clone https://github.com/tbrandenburg/hoverseer
 cd hoverseer
 ./hoverseer init          # creates .env with generated secrets and HITLy login
-./hoverseer docker up     # builds the stack and creates the initial HITLy account
+./hoverseer docker up     # builds the stack, creates the account and connects approvals
 ```
 
 Open **[localhost:8082](http://localhost:8082)** for the dashboard, then run a workflow that needs no reviewer:
@@ -54,12 +54,7 @@ The refund workflow approves amounts up to $100.00 automatically. Open the run i
 
 ### Try an approval
 
-Larger amounts, and the article review, wait for a person. Connect the inbox once:
-
-1. Open [HITLy](http://localhost:3001), sign in with `HITLY_ADMIN_EMAIL` and `HITLY_ADMIN_PASSWORD` from `.env` (or use your existing account), and create a project using the **Temporal** plugin.
-2. In the project's configuration, set **Temporal address** and **Workflow address** to `temporal:7233`, the namespace to `default`, and the task queue to `articleReview`.
-3. Create a project API key. Put the project ID and key in `.env` as `HITLY_PROJECT_ID` and `HITLY_API_KEY`.
-4. Run `./hoverseer docker configure`.
+Larger amounts, and the article review, wait for a person. Fresh Docker installations automatically create the approval project and key. Sign in to [HITLy](http://localhost:3001) using the initial credentials in `.env` to review requests. For an older installation with an initial account but no project/key, run `HITLY_PROJECT_BOOTSTRAP=1 ./hoverseer docker up` once (see the [deployment guide](docs/DEPLOYMENT.md#docker-compose)).
 
 Then start the article review from the Workflows page, as shown in the tour below, or from the command line:
 

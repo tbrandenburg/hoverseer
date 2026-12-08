@@ -1,0 +1,188 @@
+--- a/apps/app/app/api/v1/projects/route.ts
++++ b/apps/app/app/api/v1/projects/route.ts
+@@ -1,42 +1,72 @@
+-import { NextResponse } from 'next/server'
+-import { inArray, asc } from 'drizzle-orm'
+-import { projects } from '@hitly/db/schema'
+-import { withApiTenant } from '@/lib/api-session'
+-import { canAdminProject, getProjectAccess, listVisibleProjectIds } from '@/lib/rbac'
+-import { requireDb } from '@/lib/tenant'
+-
+-export async function GET() {
+-  return withApiTenant(async (ctx) => {
+-    const ids = await listVisibleProjectIds({
+-      workspaceId: ctx.workspace.id,
+-      userId: ctx.session.user.id,
+-      workspaceRole: ctx.role,
+-    })
+-    if (ids.length === 0) return NextResponse.json({ projects: [] })
+-
+-    const list = await requireDb()
+-      .select({
+-        id: projects.id,
+-        name: projects.name,
+-        description: projects.description,
+-        plugin: projects.plugin,
+-        status: projects.status,
+-      })
+-      .from(projects)
+-      .where(inArray(projects.id, ids))
+-      .orderBy(asc(projects.name))
+-
+-    const detailed = await Promise.all(
+-      list.map(async (project) => {
+-        const access = await getProjectAccess({
+-          projectId: project.id,
+-          userId: ctx.session.user.id,
+-          workspaceRole: ctx.role,
+-        })
+-        return { ...project, canAdmin: canAdminProject(access) }
+-      }),
+-    )
+-
+-    return NextResponse.json({ projects: detailed })
+-  })
+-}
++import { NextResponse } from 'next/server'
++import { inArray, asc } from 'drizzle-orm'
++import { projects } from '@hitly/db/schema'
++import { isListedPluginId } from '@hitly/core'
++import { withApiTenant } from '@/lib/api-session'
++import { canAdminProject, canManageWorkspace, getProjectAccess, listVisibleProjectIds } from '@/lib/rbac'
++import { requireDb } from '@/lib/tenant'
++import { insertNewProject } from '@/lib/project-create'
++import { readProvisioningBody, provisioningError, workspaceMatches } from '@/lib/project-provisioning-route'
++
++export async function GET() {
++  return withApiTenant(async (ctx) => {
++    const ids = await listVisibleProjectIds({
++      workspaceId: ctx.workspace.id,
++      userId: ctx.session.user.id,
++      workspaceRole: ctx.role,
++    })
++    if (ids.length === 0) return NextResponse.json({ projects: [] })
++
++    const list = await requireDb()
++      .select({
++        id: projects.id,
++        name: projects.name,
++        description: projects.description,
++        plugin: projects.plugin,
++        status: projects.status,
++      })
++      .from(projects)
++      .where(inArray(projects.id, ids))
++      .orderBy(asc(projects.name))
++
++    const detailed = await Promise.all(
++      list.map(async (project) => {
++        const access = await getProjectAccess({
++          projectId: project.id,
++          userId: ctx.session.user.id,
++          workspaceRole: ctx.role,
++        })
++        return { ...project, canAdmin: canAdminProject(access) }
++      }),
++    )
++
++    return NextResponse.json({ projects: detailed })
++  })
++}
++
++export async function POST(request: Request) {
++  try {
++    return await withApiTenant(async (ctx) => {
++      if (!workspaceMatches(request, ctx.workspace.id) || !canManageWorkspace(ctx.role)) {
++        return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
++      }
++      const body = await readProvisioningBody(request)
++      if (body instanceof NextResponse) return body
++      const { name, description, plugin } = body
++      if (typeof name !== 'string' || !name.trim()) {
++        return NextResponse.json({ error: 'Name is required' }, { status: 400 })
++      }
++      if (typeof plugin !== 'string' || !isListedPluginId(plugin)) {
++        return NextResponse.json({ error: 'Choose a plugin' }, { status: 400 })
++      }
++      if (description !== undefined && typeof description !== 'string') {
++        return NextResponse.json({ error: 'Invalid description' }, { status: 400 })
++      }
++      const id = await insertNewProject({ userId: ctx.session.user.id, name, description, plugin })
++      return NextResponse.json({ id }, { status: 201 })
++    })
++  } catch (error) {
++    // Convert gate failures only after the tenant transaction rolls back.
++    return provisioningError(error)
++  }
++}
+--- /dev/null
++++ b/apps/app/app/api/v1/projects/[id]/api-keys/route.ts
+@@ -0,0 +1,33 @@
++import { NextResponse } from 'next/server'
++import { withApiTenant } from '@/lib/api-session'
++import { requireApiProject } from '@/lib/api-project'
++import { insertNewProjectApiKey } from '@/lib/project-create'
++import { mutationBlockedForProjectStatus } from '@/lib/project-lifecycle'
++import { readProvisioningBody, provisioningError, workspaceMatches } from '@/lib/project-provisioning-route'
++
++export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
++  const { id } = await context.params
++  try {
++    return await withApiTenant(async (tenant) => {
++      if (!workspaceMatches(request, tenant.workspace.id)) {
++        return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
++      }
++      const ctx = await requireApiProject(id)
++      if (!ctx.ok) return ctx.error
++      if (!ctx.canAdmin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
++      const archived = mutationBlockedForProjectStatus(ctx.access.project.status)
++      if (archived) {
++        return NextResponse.json({ error: archived.error, code: archived.code }, { status: archived.status })
++      }
++      const body = await readProvisioningBody(request)
++      if (body instanceof NextResponse) return body
++      if (body.name !== undefined && typeof body.name !== 'string') {
++        return NextResponse.json({ error: 'Invalid name' }, { status: 400 })
++      }
++      const apiKey = await insertNewProjectApiKey({ projectId: id, userId: ctx.session.user.id, name: body.name })
++      return NextResponse.json({ apiKey }, { status: 201, headers: { 'Cache-Control': 'no-store' } })
++    })
++  } catch (error) {
++    return provisioningError(error)
++  }
++}
+--- /dev/null
++++ b/apps/app/lib/project-provisioning-route.ts
+@@ -0,0 +1,32 @@
++import { NextResponse } from 'next/server'
++import { isTrustedAppOrigin } from './cors'
++import { WORKSPACE_HEADER } from './api-session'
++import { VerifiedEmailRequiredError, emailNotVerifiedResponse } from './verified-gate'
++
++// Explicit workspace selections must not silently fall back for writes.
++export function workspaceMatches(request: Request, workspaceId: string): boolean {
++  const requested = request.headers.get(WORKSPACE_HEADER)?.trim()
++  return !requested || requested === workspaceId
++}
++
++// JSON-only writes prevent cross-origin HTML form submissions. Reject an
++// untrusted browser origin even if the request has a valid cookie session.
++export async function readProvisioningBody(request: Request): Promise<Record<string, unknown> | NextResponse> {
++  const origin = request.headers.get('origin')
++  if (origin && !isTrustedAppOrigin(origin)) {
++    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
++  }
++  if (request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
++    return NextResponse.json({ error: 'Expected application/json' }, { status: 415 })
++  }
++  const body: unknown = await request.json().catch(() => null)
++  if (!body || typeof body !== 'object' || Array.isArray(body)) {
++    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
++  }
++  return body as Record<string, unknown>
++}
++
++export function provisioningError(error: unknown): NextResponse {
++  if (error instanceof VerifiedEmailRequiredError) return emailNotVerifiedResponse()
++  throw error
++}
