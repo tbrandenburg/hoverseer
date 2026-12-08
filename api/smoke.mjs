@@ -11,6 +11,7 @@ import { AgentCard, Role, TaskState } from '@a2a-js/sdk';
 import { ClientFactory, RestTransportFactory } from '@a2a-js/sdk/client';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { chromium } from 'playwright';
+import { createJourneyCapture } from '../tests/smoke/journey.mjs';
 import { configureInfisicalServer, provisionInfisical } from '../tests/smoke/infisical.mjs';
 
 const exec = promisify(execFile);
@@ -69,6 +70,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.ok(process.env.HOVERSEER_API_TOKEN, 'Run ./hoverseer init first');
   const auth = { authorization: 'Bearer ' + process.env.HOVERSEER_API_TOKEN };
   await mkdir(artifacts + '/screenshots', { recursive: true });
+  const capture = createJourneyCapture(artifacts + '/journey');
   const results = [];
   t.after(async () => {
     await writeFile(artifacts + '/workflow-results.json', JSON.stringify(results, null, 2) + '\n');
@@ -244,6 +246,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
     await teamPage.getByRole('button', { name: 'Invite', exact: true }).click();
     await teamPage.locator('li').filter({ hasText: email }).waitFor();
   }
+  await capture(teamPage, 'workspace-admin/01-memberships', '01. HITLy workspace owner manages team memberships and invitations.');
   const inWorkspace = (user, id) => ({ ...user.headers, 'x-hitly-workspace-id': id });
   const who = headers => fetch(api + '/v1/me', { headers });
   for (const user of [alice, bob]) {
@@ -631,6 +634,8 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.equal(await finalHome.locator('a[href*=":8233"]').count(), 0);
   assert.equal(await finalHome.locator('a[href*=":3000"]').count(), 0);
   await finalHome.screenshot({ path: artifacts + '/screenshots/homepage-multiuser.png', fullPage: true });
+  await finalHome.locator('a[href*="8081/workflows"]').first().waitFor();
+  await capture(finalHome, 'operator/01-shared-homepage', '01. The shared infrastructure launchpad, with raw Temporal and legacy Studio ports hidden.');
   await finalHome.close();
   assert.equal(await fetch('http://localhost:8233/', { signal: AbortSignal.timeout(3000) }).then(() => true).catch(() => false), false);
   const bobLogin = await bobContext.request.post(hitly + '/api/auth/sign-in/email', {
@@ -676,7 +681,52 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
     { timeout: 120_000, maxBuffer: 1024 * 1024 });
     assert.match(shell.stdout, new RegExp('shell-' + namespace));
   }
-  const scopedApproval = await mappedStart(alice.headers, 'article-review', { headline: 'Scoped approval', draft: 'CI workspace review.' });
+  // A contiguous user journey from an unauthenticated bookmark to the same
+  // completed approval run, using a fresh browser session and real services.
+  const tourContext = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'light' });
+  t.after(() => tourContext.close());
+  const tourPage = await tourContext.newPage();
+  tourPage.setDefaultTimeout(60_000);
+  const tourHome = api + '/w/' + alice.identity.workspace.id;
+  await tourPage.goto(tourHome, { waitUntil: 'domcontentloaded' });
+  await tourPage.getByRole('link', { name: 'Sign in with HITLy' }).waitFor();
+  await capture(tourPage, 'user/01-sign-in-required', '01. A bookmarked workspace requires a valid HITLy session.');
+  const nativeLogin = await tourContext.newPage();
+  await nativeLogin.goto(hitly + '/login', { waitUntil: 'networkidle' });
+  await nativeLogin.locator('input[name="email"]').waitFor();
+  await capture(nativeLogin, 'user/02-native-login', '02. Native HITLy sign-in; no credential fields have been filled.');
+  // Use native auth endpoint to establish the browser session without exposing
+  // the generated password in any screenshot or browser trace.
+  const tourLogin = await tourContext.request.post(hitly + '/api/auth/sign-in/email', {
+    headers: { origin: hitly }, data: { email: 'ci-alice@example.com', password: alice.password },
+  });
+  assert.ok(tourLogin.ok());
+  await nativeLogin.close();
+  await tourPage.reload({ waitUntil: 'domcontentloaded' });
+  await tourPage.locator('#workspace-home').waitFor();
+  await tourPage.locator('#workspace-picker').waitFor();
+  await tourPage.locator('#recent-list li').first().waitFor();
+  await capture(tourPage, 'user/03-personal-workspace', '03. Personal workspace home, with tools and the authorized workspace picker.');
+  await tourPage.locator('#workspace-picker').selectOption(teamId);
+  await tourPage.waitForURL(api + '/w/' + teamId);
+  await tourPage.locator('#workspace-name').filter({ hasText: team.identity.workspace.name }).waitFor();
+  await tourPage.locator('#workspace-picker').waitFor();
+  assert.equal(await tourPage.locator('#studio-card').isVisible(), false);
+  await tourPage.locator('#recent-list li').first().waitFor();
+  await capture(tourPage, 'user/04-team-member', '04. Shared workspace as an ordinary member; Studio is not available.');
+  await tourPage.locator('#workspace-picker').selectOption(alice.identity.workspace.id);
+  await tourPage.waitForURL(tourHome);
+  await tourPage.locator('#workflows-card').click();
+  await tourPage.getByRole('button', { name: 'Article review', exact: true }).click();
+  await tourPage.locator('#fields input, #fields textarea').nth(0).fill('Scoped approval');
+  await tourPage.locator('#fields input, #fields textarea').nth(1).fill('CI workspace review.');
+  await capture(tourPage, 'user/05-workflow-input', '05. Choose the article review workflow and enter synthetic inputs.');
+  await tourPage.locator('#start').click();
+  await tourPage.locator('#run-status').filter({ hasText: 'RUNNING' }).waitFor();
+  const tourRunId = await tourPage.locator('#run-id').innerText();
+  const scopedApproval = { workflowId: tourRunId, statusUrl: '/v1/runs/' + tourRunId };
+  await capture(tourPage, 'user/06-awaiting-approval', '06. The durable workflow is running and waiting for its human approval.');
+
   const item = await eventually('workspace approval', async () => {
     const r = await fetch(hitly + '/api/v1/approvals/by-run-id?plugin=temporal&runId=' + encodeURIComponent(scopedApproval.workflowId), {
       headers: { authorization: 'Bearer ' + apiKey }, signal: AbortSignal.timeout(15_000),
@@ -685,12 +735,54 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
     assert.equal(r.status, 200);
     return r.json();
   });
+  const tourReview = await tourContext.newPage();
+  // HITLy scrolls inside its application shell; fullPage alone clips the form.
+  await tourReview.setViewportSize({ width: 1440, height: 1440 });
+  await tourReview.goto(hitly + '/inbox?workspaceId=' + alice.identity.workspace.id, { waitUntil: 'networkidle' });
+  const switchInbox = tourReview.getByRole('button', { name: 'Open workspace inbox' });
+  if (await switchInbox.isVisible()) await switchInbox.click();
+  await tourReview.getByRole('heading', { name: 'Inbox', exact: true }).waitFor();
+  await capture(tourReview, 'user/07-inbox', '07. The same workspace approval is visible in the native HITLy inbox.');
+  await tourReview.goto(hitly + '/inbox/' + item.id, { waitUntil: 'networkidle' });
+  await tourReview.getByText('Review article draft', { exact: true }).first().waitFor();
+  for (const decision of ['accept', 'reject']) {
+    const control = tourReview.locator('button[name="decision"][value="' + decision + '"]');
+    await control.waitFor();
+    assert.ok(await control.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      return rect.top >= 0 && rect.bottom <= window.innerHeight;
+    }), 'Approval decision control must fit in the screenshot: ' + decision);
+  }
+  await capture(tourReview, 'user/08-review-request', '08. Review the real approval request, its context and decision controls.');
   const decided = await context.request.post(hitly + '/api/v1/approvals/' + item.id + '/decide', {
     headers: { origin: hitly }, data: { decision: 'accept' },
   });
   assert.ok(decided.ok());
   assert.ok(!(await decided.json()).resumeError);
   await complete('workspace approval', scopedApproval, 'ready_to_publish', alice.headers);
+  await tourReview.reload({ waitUntil: 'networkidle' });
+  await tourReview.getByRole('heading', { name: 'Decision', exact: true }).waitFor();
+  assert.ok(await tourReview.getByRole('heading', { name: 'Decision', exact: true }).evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    return rect.bottom + 100 <= window.innerHeight;
+  }), 'Decision and details must fit in the screenshot');
+  await capture(tourReview, 'user/09-decision-recorded', '09. HITLy records acceptance and signals the same Temporal execution.');
+  await tourReview.close();
+  await tourPage.locator('#run-status').filter({ hasText: 'COMPLETED' }).waitFor({ timeout: 120_000 });
+  await tourPage.locator('#run-result').filter({ hasText: 'ready_to_publish' }).waitFor();
+  await capture(tourPage, 'user/10-completed-run', '10. The original workspace run completes with its result.');
+  const tourPermalink = await tourPage.locator('#run-permalink').getAttribute('href');
+  await tourPage.goto(api + tourPermalink, { waitUntil: 'domcontentloaded' });
+  await tourPage.locator('#run-status').filter({ hasText: 'COMPLETED' }).waitFor();
+  await capture(tourPage, 'user/11-run-bookmark', '11. Reopen the completed run at its workspace-scoped permalink.');
+  await tourPage.goto(tourHome, { waitUntil: 'domcontentloaded' });
+  await eventually('Completed run appears in personal history', async () => {
+    await tourPage.reload({ waitUntil: 'domcontentloaded' });
+    const listed = tourPage.locator('#recent-list a[href="' + tourPermalink + '"]');
+    return listed.waitFor({ timeout: 5000 }).then(() => true).catch(() => false);
+  });
+  await capture(tourPage, 'user/12-my-runs', '12. Return to the personal workspace and find the execution in My recent runs.');
+  await tourContext.close();
 
   // The actual managed protocol adapters must use the same namespace router.
   const scopedMcp = new Client({ name: 'workspace-mcp', version: '1.0.0' });
@@ -878,6 +970,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await page.getByText('Workspace: ' + alice.identity.workspace.name, { exact: true }).waitFor();
   assert.equal(await page.getByRole('link', { name: 'Back to Hoverseer' }).getAttribute('href'), aliceHome);
   await page.screenshot({ path: artifacts + '/screenshots/protected-studio.png', fullPage: true });
+  await capture(page, 'workspace-admin/02-studio-save', '02. Workspace owner edits and saves a workflow in protected Studio.');
   const studioNodes = await context.newPage();
   await studioNodes.goto(studioA + '/workflows/article-review/articleReview', { waitUntil: 'networkidle' });
   await studioNodes.getByText('requestReview', { exact: true }).first().waitFor();
@@ -898,6 +991,10 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.doesNotMatch(await readFile('workspace-data/workspace-b/refund-review/workflow.yaml', 'utf8'), /approved-protected-edit/);
 
   assert.deepEqual(await json(api + '/v1/workspace/deployment', { headers: alice.headers }), { state: 'changed' });
+  const deploymentPage = await context.newPage();
+  await deploymentPage.goto(aliceHome, { waitUntil: 'domcontentloaded' });
+  await deploymentPage.locator('#deployment-state').filter({ hasText: 'Saved workflow changes are not loaded' }).waitFor();
+  await capture(deploymentPage, 'workspace-admin/03-awaiting-deployment', '03. The workspace home warns that saved definitions are not loaded.');
   console.log('Checking safe reload preflight against an incompatible saved workflow');
   const incompatible = structuredClone(updated);
   incompatible.input.schema.document.properties.extra = { type: 'string' };
@@ -921,6 +1018,10 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   });
   await complete('protected Studio edited execution', await mappedStart(alice.headers), 'approved-protected-edit', alice.headers);
   assert.deepEqual(await json(api + '/v1/workspace/deployment', { headers: alice.headers }), { state: 'current' });
+  await deploymentPage.reload({ waitUntil: 'domcontentloaded' });
+  await deploymentPage.locator('#deployment-state').filter({ hasText: 'Saved managed definitions match' }).waitFor();
+  await capture(deploymentPage, 'workspace-admin/04-reloaded', '04. After the operator reload, the saved definitions match the loaded API catalog.');
+  await deploymentPage.close();
   await complete('Bob unaffected by Alice edit', await mappedStart(bobPrivate), 'approved-workspace-b', bobPrivate);
   await complete('Team unaffected by Alice edit', await mappedStart(teamHeaders), 'approved-workspace-team', teamHeaders);
   const bobSessionPage = await bobContext.newPage();
@@ -1081,5 +1182,6 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
     throw error;
   }
   await vaultPage.screenshot({ path: artifacts + '/screenshots/infisical-workspace-access.png', fullPage: true });
+  await capture(vaultPage, 'operator/02-optional-vault-access', '02. Optional Infisical machine identity access for a workspace; no secret values displayed.');
   await vaultPage.close();
 });
