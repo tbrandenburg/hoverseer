@@ -42,6 +42,7 @@ export function installWorkflowsUi(app, {
   app.get('/workflows', options, servePage);
   app.get('/w/:workspaceId', options, servePage);
   app.get('/w/:workspaceId/workflows', options, servePage);
+  app.get('/w/:workspaceId/runs/:workflowId', options, servePage);
 
   for (const [name, type] of assets) {
     const source = loadAsset(name);
