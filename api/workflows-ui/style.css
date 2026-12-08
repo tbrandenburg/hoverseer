@@ -68,3 +68,6 @@ pre { background: #111a26; border-radius: .5rem; margin-bottom: 0; overflow: aut
 .tool-card:hover { border-color: var(--accent); }
 #retry-sign-in { background: var(--panel); color: var(--accent); }
 .topbar-inner nav { flex-wrap: wrap; }
+
+.workspace-picker { display: grid; gap: .35rem; min-width: min(16rem, 100%); }
+.workspace-picker a { font-size: .85rem; }

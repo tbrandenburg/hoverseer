@@ -75,6 +75,8 @@ function setup() {
   find('retry-sign-in').addEventListener('click', () => window.location.reload());
   find('account-link').href = hitly;
   find('workspace-switch').href = joinedUrl(hitly, 'inbox');
+  const picker = find('workspace-picker');
+  picker.addEventListener('change', () => { if (picker.value) window.location.assign(workspacePath(picker.value)); });
   find('login-link').href = joinedUrl(hitly, 'login');
   let studioUrl = studio;
   find('temporal-link').href = temporal;
@@ -245,6 +247,24 @@ function setup() {
     }
   }
 
+  async function loadWorkspaces() {
+    try {
+      const { workspaces } = await getJson('/v1/workspaces');
+      const placeholder = new Option('Choose a workspace…', '');
+      placeholder.disabled = true;
+      picker.replaceChildren(placeholder);
+      for (const workspace of workspaces) {
+        const name = workspace.name + ' · ' + workspace.role + (workspace.configured ? '' : ' · Setup required');
+        picker.add(new Option(name, workspace.id));
+      }
+      picker.value = workspaces.some(w => w.id === workspaceId) ? workspaceId : '';
+      picker.hidden = false;
+    } catch {
+      // The existing HITLy management link remains available when discovery fails.
+      picker.hidden = true;
+    }
+  }
+
   async function authenticate() {
     try {
       if (window.location.pathname.startsWith('/w/') && !requestedWorkspace) throw new Error('Invalid workspace URL.');
@@ -262,20 +282,26 @@ function setup() {
         const home = workspacePath(workspaceId);
         find('home-link').href = home;
         find('workflows-card').href = workspacePath(workspaceId, true);
-        // Native HITLy inbox still follows its own shared selection until the checked handoff is available.
+        const inbox = new URL(joinedUrl(hitly, 'inbox'));
+        inbox.searchParams.set('workspaceId', workspaceId);
+        find('approvals-card').href = inbox.href;
+        find('approvals-card').hidden = false;
+        find('workspace-home').hidden = false;
         find('openapi-link').hidden = true;
         find('page-title').textContent = explicitHome ? identity.workspace.name : 'Workflows';
         document.title = (explicitHome ? identity.workspace.name : 'Workflows · ' + identity.workspace.name) + ' · Hoverseer';
         // A bookmark retains its workspace even if HITLy's shared cookie changes.
         if (!requestedWorkspace) window.history.replaceState(null, '', workspacePath(workspaceId, !explicitHome) + window.location.search);
       }
+      void loadWorkspaces();
       if (identity.executionNamespace === null) {
-        find('execution-context').textContent = 'Execution is not configured for this workspace.';
+        find('workflows-card').hidden = true;
+        find('execution-context').textContent = 'Workflow execution is not configured yet. Ask your deployment administrator to provision this workspace.';
         return;
       }
       executionNamespace = identity.executionNamespace ?? namespace;
       find('execution-context').textContent = identity.workspaceExecution
-        ? `Execution namespace: ${executionNamespace}. Switch in HITLy, then return here. Runs belong to their initiating user.`
+        ? `Runs belong to their initiating user. Execution namespace: ${executionNamespace}.`
         : 'Workflow resources are still shared.';
       if (identity.workspaceExecution) studioUrl = identity.studioUrl;
       find('studio-link').hidden = !studioUrl;
@@ -293,6 +319,11 @@ function setup() {
       find('identity').textContent = error.message;
       find('sign-in').hidden = error.status !== 401;
       find('workspace-error').hidden = error.status === 401;
+      if (error.status === 403) {
+        find('workspace-context').hidden = false;
+        find('workspace-name').textContent = 'Workspace unavailable';
+        void loadWorkspaces();
+      }
     }
   }
 

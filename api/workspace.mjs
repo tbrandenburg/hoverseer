@@ -56,3 +56,30 @@ export function withWorkspace(check, { sessionUrl, hitlyOrigin = 'http://localho
     }
   };
 }
+
+/** Discover only live HITLy memberships, independent of the selected workspace cookie. */
+export function listWorkspaces(check, { sessionUrl, hitlyOrigin = 'http://localhost:3001', fetchImpl = fetch } = {}) {
+  const endpoint = sessionUrl ? new URL('/api/v1/workspaces', sessionUrl) : undefined;
+  const origin = new URL(hitlyOrigin).origin;
+  return async headers => {
+    const identity = await check(headers, { allowCookie: true });
+    if (identity.failure) return identity;
+    if (identity.principal.kind !== 'user') return forbidden();
+    if (!endpoint) return unavailable();
+    const credentials = headers.authorization !== undefined
+      ? { authorization: headers.authorization } : { cookie: sessionCookie(headers.cookie) };
+    try {
+      const response = await fetchImpl(endpoint, {
+        headers: { origin, ...credentials }, redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(5000),
+      });
+      if ([401, 403].includes(response.status)) return denied(response.status, 'A valid HITLy user session is required');
+      if (!response.ok) return unavailable();
+      const { workspaces } = await response.json();
+      if (!Array.isArray(workspaces) || workspaces.some(w => !validId(w?.id) || typeof w.name !== 'string' ||
+          !['owner', 'admin', 'member'].includes(w.role))) return unavailable();
+      return { workspaces: workspaces.map(({ id, name, role }) => ({ id, name, role })) };
+    } catch {
+      return unavailable();
+    }
+  };
+}
