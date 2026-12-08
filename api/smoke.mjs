@@ -129,9 +129,9 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   const bootstrapKey = process.env.HITLY_API_KEY;
   assert.ok(bootstrapProject && bootstrapKey, 'Bootstrap saved both approval credentials');
   assert.equal(process.env.HITLY_PROJECT_BOOTSTRAP, '0', 'Project bootstrap completed');
-  const saved = await readFile('.env', 'utf8');
-  assert.ok(saved.includes('HITLY_PROJECT_ID=' + bootstrapProject + '\n') &&
-    saved.includes('HITLY_API_KEY=' + bootstrapKey + '\n'), 'Restart preserves both credentials');
+  const bootstrapEnv = await readFile('.env', 'utf8');
+  assert.ok(bootstrapEnv.includes('HITLY_PROJECT_ID=' + bootstrapProject + '\n') &&
+    bootstrapEnv.includes('HITLY_API_KEY=' + bootstrapKey + '\n'), 'Restart preserves both credentials');
   const bootProjects = await json(hitly + '/api/v1/projects', { headers: afterRestart.headers });
   assert.equal(bootProjects.projects.filter(p => p.name === 'Hoverseer approvals' && p.id === bootstrapProject).length, 1);
   assert.equal(bootProjects.projects.filter(p => p.name === 'Hoverseer approvals').length, 1);
