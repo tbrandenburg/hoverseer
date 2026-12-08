@@ -265,6 +265,21 @@ function setup() {
     }
   }
 
+  async function loadDeploymentState() {
+    try {
+      const { state } = await getJson('/v1/workspace/deployment', { headers: { 'x-hitly-workspace-id': workspaceId } });
+      const messages = {
+        current: 'Saved managed definitions match the loaded API catalog.',
+        changed: 'Saved workflow changes are not loaded. Ask the deployment administrator to validate and reload.',
+        invalid: 'Saved workflow catalog cannot be loaded. Correct definitions before deploying.',
+      };
+      if (messages[state]) {
+        find('deployment-state').textContent = messages[state];
+        find('deployment-state').hidden = false;
+      }
+    } catch { /* Optional admin diagnostics must not block workflow navigation. */ }
+  }
+
   async function loadRecentRuns() {
     find('recent-runs').hidden = false;
     try {
@@ -350,7 +365,10 @@ function setup() {
         find('studio-card').hidden = false;
       }
       if (workspaceMode) find('workspace-home').hidden = false;
-      if (explicitHome && workspaceMode) void loadRecentRuns();
+      if (explicitHome && workspaceMode) {
+        void loadRecentRuns();
+        if (studioUrl) void loadDeploymentState();
+      }
       if (requestedRun) {
         find('page-title').textContent = 'Run details';
         find('run-title').textContent = 'Workflow execution';

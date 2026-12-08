@@ -525,6 +525,15 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.equal(addWorkspace(adminEmail, adminPassword).status, 0, 'Repeat provisioning succeeds');
   assert.ok((await readFile(generatedSecretPath, 'utf8')) === generatedSecret, 'Repeat provisioning preserves credentials');
   assert.deepEqual(JSON.parse(await readFile('.workspaces/ids.json', 'utf8')), [generatedId]);
+  const inventory = await exec('./hoverseer', ['docker', 'workspace', 'list']);
+  assert.ok(inventory.stdout.includes(generatedId) && inventory.stdout.includes(generatedNamespace));
+  await eventually('Generated workspace operator check', async () => {
+    try {
+      const checked = await exec('./hoverseer', ['docker', 'workspace', 'check', generatedId], { timeout: 60_000 });
+      return checked.stdout.includes('HITLy approval binding: verified');
+    } catch { return false; }
+  });
+  assert.ok(!(await exec('./hoverseer', ['docker', 'workspace', 'status', generatedId])).stdout.includes('HITLY_API_KEY'));
   const generatedHeaders = { ...afterRestart.headers, 'x-hitly-workspace-id': generatedId };
   await eventually('Generated workspace API', async () => {
     const response = await fetch(api + '/v1/me', { headers: generatedHeaders });
@@ -833,6 +842,8 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.equal(await studioHomePage.getByRole('link', { name: 'Back to Hoverseer' }).getAttribute('href'), aliceHome);
   await studioHomePage.close();
 
+  assert.deepEqual(await json(api + '/v1/workspace/deployment', { headers: alice.headers }), { state: 'current' });
+  assert.equal((await fetch(api + '/v1/workspace/deployment', { headers: teamHeaders })).status, 403);
   const beforeAlice = await (await context.request.get(studioA + definitionPath)).json();
   const beforeBob = await (await bobContext.request.get(studioB + definitionPath)).json();
   const beforeTeam = await (await teamContext.request.get(studioTeam + definitionPath)).json();
@@ -886,6 +897,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.match(await readFile('workspace-data/workspace-a/refund-review/workflow.yaml', 'utf8'), /approved-protected-edit/);
   assert.doesNotMatch(await readFile('workspace-data/workspace-b/refund-review/workflow.yaml', 'utf8'), /approved-protected-edit/);
 
+  assert.deepEqual(await json(api + '/v1/workspace/deployment', { headers: alice.headers }), { state: 'changed' });
   console.log('Checking safe reload preflight against an incompatible saved workflow');
   const incompatible = structuredClone(updated);
   incompatible.input.schema.document.properties.extra = { type: 'string' };
@@ -908,6 +920,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
     return r.ok && (await r.json()).some(item => item.title === 'Alice protected edit');
   });
   await complete('protected Studio edited execution', await mappedStart(alice.headers), 'approved-protected-edit', alice.headers);
+  assert.deepEqual(await json(api + '/v1/workspace/deployment', { headers: alice.headers }), { state: 'current' });
   await complete('Bob unaffected by Alice edit', await mappedStart(bobPrivate), 'approved-workspace-b', bobPrivate);
   await complete('Team unaffected by Alice edit', await mappedStart(teamHeaders), 'approved-workspace-team', teamHeaders);
   const revokedStudioSession = await bobContext.request.post(hitly + '/api/session/sign-out', {

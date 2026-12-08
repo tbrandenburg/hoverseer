@@ -39,3 +39,15 @@ export async function loadCatalog(catalogFile, storageDir) {
     };
   }));
 }
+
+/** Compare saved managed definitions with the running API's catalog snapshot. */
+export async function savedCatalogState(loaded, catalogFile, storageDir) {
+  try {
+    const saved = await loadCatalog(catalogFile, storageDir);
+    const revisions = new Map(loaded.map(item => [item.name, item.project + ':' + item.revision]));
+    return saved.length === revisions.size && saved.every(item => revisions.get(item.name) === item.project + ':' + item.revision)
+      ? 'current' : 'changed';
+  } catch {
+    return 'invalid';
+  }
+}

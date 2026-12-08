@@ -34,7 +34,7 @@ export async function loadWorkspaceExecutions(mapping, { root, catalog, createCl
       const actual = workflows.find(item => item.name === publicWorkflow.name);
       return !actual || !isDeepStrictEqual(actual.inputSchema, publicWorkflow.inputSchema);
     })) throw Error('Workspace catalog must match the shared public workflow names and input schemas: ' + namespace);
-    entries.set(id, { namespace, runs: createRuns(createClient(namespace), { history: historyNamespaces.has(namespace) }), catalog: workflows });
+    entries.set(id, { namespace, directory, runs: createRuns(createClient(namespace), { history: historyNamespaces.has(namespace) }), catalog: workflows });
   }
   return entries;
 }
