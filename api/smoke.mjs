@@ -124,6 +124,36 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.equal(afterRestart.identity.workspace.id, initialAdmin.identity.workspace.id);
   assert.ok(/^HITLY_ADMIN_BOOTSTRAP=0$/m.test(await readFile('.env', 'utf8')), 'Bootstrap remains completed');
 
+  console.log('Checking automatic approval provisioning and real Temporal resume');
+  const bootstrapProject = process.env.HITLY_PROJECT_ID;
+  const bootstrapKey = process.env.HITLY_API_KEY;
+  assert.ok(bootstrapProject && bootstrapKey, 'Bootstrap saved both approval credentials');
+  assert.equal(process.env.HITLY_PROJECT_BOOTSTRAP, '0', 'Project bootstrap completed');
+  const saved = await readFile('.env', 'utf8');
+  assert.ok(saved.includes('HITLY_PROJECT_ID=' + bootstrapProject + '\n') &&
+    saved.includes('HITLY_API_KEY=' + bootstrapKey + '\n'), 'Restart preserves both credentials');
+  const bootProjects = await json(hitly + '/api/v1/projects', { headers: afterRestart.headers });
+  assert.equal(bootProjects.projects.filter(p => p.name === 'Hoverseer approvals' && p.id === bootstrapProject).length, 1);
+  assert.equal(bootProjects.projects.filter(p => p.name === 'Hoverseer approvals').length, 1);
+  const createProjectBody = { name: 'Unauthorized', plugin: 'temporal' };
+  assert.equal((await fetch(hitly + '/api/v1/projects', post(createProjectBody))).status, 401);
+  assert.equal((await fetch(hitly + '/api/v1/projects/' + bootstrapProject + '/api-keys', post({},
+    { authorization: 'Bearer ' + bootstrapKey }))).status, 401);
+  assert.equal((await fetch(hitly + '/api/v1/projects', post(createProjectBody,
+    { ...afterRestart.headers, 'x-hitly-workspace-id': 'ws-forged' }))).status, 403);
+  const bootRun = await start('article-review', { headline: 'Bootstrap smoke', draft: 'Initial approval.' });
+  const bootApproval = await eventually('Automatically provisioned HITLy approval', async () => {
+    const response = await fetch(hitly + '/api/v1/approvals/by-run-id?plugin=temporal&runId=' + encodeURIComponent(bootRun.workflowId),
+      { headers: { authorization: 'Bearer ' + bootstrapKey }, signal: AbortSignal.timeout(15_000) });
+    if (response.status === 404) return null;
+    assert.equal(response.status, 200);
+    return response.json();
+  });
+  const bootDecision = await json(hitly + '/api/v1/approvals/' + bootApproval.id + '/decide',
+    post({ decision: 'accept' }, { ...afterRestart.headers, origin: hitly }));
+  assert.ok(!bootDecision.resumeError, 'Automatically configured project resumes Temporal');
+  await complete('automatic approval provisioning', bootRun, 'ready_to_publish');
+
   console.log('Checking Homepage, Studio and public workflow catalog');
   await page.goto('http://localhost:8082/', { waitUntil: 'domcontentloaded' });
   try {
@@ -196,6 +226,8 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.equal((await fetch(api + '/v1/me', { headers: {
     ...alice.headers, 'x-hitly-workspace-id': initialAdmin.identity.workspace.id,
   } })).status, 403);
+  assert.equal((await fetch(hitly + '/api/v1/projects/' + bootstrapProject + '/api-keys',
+    post({}, alice.headers))).status, 404);
   console.log('Checking live personal and shared workspace memberships');
   const teamContext = await browser.newContext();
   t.after(() => teamContext.close());

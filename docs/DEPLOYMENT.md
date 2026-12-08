@@ -17,6 +17,10 @@ Prerequisites are Bash, OpenSSL, Docker with Compose v2.24 or later for the Dock
 
 On a fresh configuration, `init` generates `HITLY_ADMIN_EMAIL` (default `admin@example.test`) and a random `HITLY_ADMIN_PASSWORD` in the private `.env` file. Edit the email before the first startup if desired. `docker up` waits for HITLy, creates the account using native signup, and sets `HITLY_ADMIN_BOOTSTRAP=0` after success. Sign in with those credentials. This account owns only its own HITLy workspace, not other workspaces or infrastructure. Public signup and invitations are unchanged. Keep `.env` private (mode `0600`); change the initial password in HITLy when appropriate. The saved initial password is not reapplied on later startups.
 
+On fresh single-environment Docker installations, `docker up` also creates the `Hoverseer approvals` Temporal project, configures `temporal:7233` in namespace `default`, generates an ingest key, saves both credentials in `.env` and recreates the approval workers. It sets `HITLY_PROJECT_BOOTSTRAP=0` after persisting credentials. Existing configured credentials are never replaced. Set `HITLY_PROJECT_BOOTSTRAP=0` before the first startup to skip automatic project setup; workspace-mode and Kubernetes provisioning remain manual.
+
+For an existing single-environment installation with both project credentials empty and valid initial HITLy login credentials, run `HITLY_PROJECT_BOOTSTRAP=1 ./hoverseer docker up` once. The initial account must own the selected workspace. A retry reuses only the reserved bootstrap project with the expected name and description. If the process is interrupted after key creation but before the key is saved, the raw key cannot be recovered; revoke the unused key in HITLy after retrying. The temporary backport is tracked by [HITLy PR #339](https://github.com/hitly-net/hitly/pull/339).
+
 Existing `.env` files are not opted into account creation. If initial setup fails, correct the credentials or service issue and rerun `docker up`; it will never reset an existing account or grant roles. Set `HITLY_ADMIN_BOOTSTRAP=0` to skip automatic setup and use manual signup instead. Kubernetes continues to use manual account creation.
 
 Check startup with `docker compose ps`. HITLy runs its database migrations at startup. Shut down with `./hoverseer docker stop`.
@@ -54,6 +58,8 @@ Start at **[Hoverseer on localhost:8082](http://localhost:8082)**. Homepage grou
 For Docker, configure the dashboard port and allowed hosts via `HOVERSEER_DASHBOARD_PORT` and `HOVERSEER_DASHBOARD_HOSTS`. Set `HOVERSEER_STUDIO_URL`, `HOVERSEER_HOTL_URL`, `HOVERSEER_TEMPORAL_WEB_URL`, `HOVERSEER_API_DOCS_URL`, `HOVERSEER_WORKFLOWS_URL` and `HOVERSEER_INFISICAL_UI_URL` as needed for browser-reachable links. For Kubernetes, patch the corresponding `HOMEPAGE_ALLOWED_HOSTS` and `HOMEPAGE_VAR_*` settings in the dashboard Deployment. Configure [Homepage authentication](https://gethomepage.dev/installation/#security-authentication) or an authenticated reverse proxy before publishing the dashboard.
 
 ## Connect the inbox
+
+Fresh single-environment Docker deployments perform this automatically. Use these manual steps for Kubernetes, custom configurations or older deployments without bootstrap credentials.
 
 1. Sign in to HITLy with the generated account (fresh Docker deployment), use an existing account, or create one manually (Kubernetes or older deployments). Create a project using the **Temporal** plugin.
 2. In the project's configuration, use `temporal:7233` for **Temporal address** and **Workflow address**, and `default` for **Temporal namespace**. Use `refund-review` if the interface asks for the task queue. No Temporal API key is needed for this local server.
