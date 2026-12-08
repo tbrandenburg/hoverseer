@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="342" viewBox="0 0 800 342" role="img" aria-labelledby="title description">
+  <title id="title">Workspace owner or administrator</title>
+  <desc id="description">Workspace administrator journey: sign in with a live HITLy owner or admin role, manage memberships and approval projects in HITLy or edit and save workflows in Studio, then ask a deployment administrator to validate and reload before members execute the updated definitions.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1 L7 4 L1 7" fill="none" stroke="#8c959f" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+  <rect x="0.5" y="0.5" width="799" height="341" rx="13" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="24" y="28" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#1f2328">02  /  WORKSPACE ADMINISTRATOR</text>
+  <rect x="220" y="44" width="360" height="62" rx="10" fill="#e8f7f3" stroke="#096b62" stroke-width="1.5"/>
+  <text x="400" y="70.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#096b62">Workspace owner / admin</text>
+  <text x="400" y="92.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#57606a">All ordinary member capabilities</text>
+  <path d="M400 106 V120 H207 M400 120 H593" fill="none" stroke="#8c959f" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M207 120 V135" fill="none" stroke="#8c959f" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <path d="M593 120 V135" fill="none" stroke="#8c959f" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <rect x="24" y="136" width="366" height="75" rx="10" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+  <text x="207" y="159.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#1f2328">HITLy workspace management</text>
+  <text x="207" y="181.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#57606a">Invite users · manage memberships</text>
+  <text x="207" y="200.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#57606a">Manage approval projects</text>
+  <rect x="410" y="136" width="366" height="75" rx="10" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
+  <text x="593" y="159.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#1f2328">Studio authoring</text>
+  <text x="593" y="181.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#57606a">Design and save workflow YAML</text>
+  <text x="593" y="200.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#57606a">Saved changes may need deployment</text>
+  <path d="M593 211 V227" fill="none" stroke="#8c959f" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <rect x="410" y="228" width="366" height="50" rx="10" fill="#f5f0ff" stroke="#8250df" stroke-width="1.5"/>
+  <text x="593" y="258" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#8250df">Deployment admin validates &amp; reloads</text>
+  <path d="M593 278 V293" fill="none" stroke="#8c959f" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <rect x="410" y="294" width="366" height="34" rx="10" fill="#e8f7f3" stroke="#096b62" stroke-width="1.5"/>
+  <text x="593" y="316" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#096b62">Updated workflow available</text>
+  <text x="207" y="252" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#1f2328">Workspace authority is not</text>
+  <text x="207" y="272" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="13" font-weight="400" fill="#1f2328">infrastructure authority.</text>
+</svg>
