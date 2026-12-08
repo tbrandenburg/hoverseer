@@ -108,7 +108,7 @@ export async function buildServer({
   // A Studio instance asks about its own fixed namespace. Resolve its
   // workspace ID from the same configuration as execution routing; a client
   // header or an unrelated active-workspace cookie cannot change that target.
-  app.get('/v1/studio-access/:namespace', { schema: { hide: true } }, async (request, reply) => {
+  async function studioAccess(request, reply, includeContext = false) {
     reply.header('Cache-Control', 'no-store');
     const entry = [...(workspaceExecutions ?? [])].find(([, value]) => value.namespace === request.params.namespace);
     if (!entry) return reply.code(403).send({ message: 'Studio workspace is not configured' });
@@ -118,8 +118,11 @@ export async function buildServer({
     if (result.principal.kind !== 'user' || result.principal.workspace.id !== workspaceId) {
       return reply.code(403).send({ message: 'Studio access denied' });
     }
+    if (includeContext) return { workspace: result.principal.workspace };
     return reply.code(204).send();
-  });
+  }
+  app.get('/v1/studio-access/:namespace', { schema: { hide: true } }, (request, reply) => studioAccess(request, reply));
+  app.get('/v1/studio-context/:namespace', { schema: { hide: true } }, (request, reply) => studioAccess(request, reply, true));
 
   // Preserve the public contract while displaying actual workspace metadata
   // (including project name, title and revision) in the authenticated UI.

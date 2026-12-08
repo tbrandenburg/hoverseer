@@ -12,7 +12,7 @@
 {#if data.workspaceNamespace}
   <div class="workspace-mode">
     <div class="workspace-bar">
-      <strong>Workspace: {data.workspaceNamespace}</strong>
+      <strong>Workspace: {data.workspaceName}</strong>
       <span>Save writes YAML; an administrator validates and reloads to deploy.</span>
       <a href={data.workflowsUrl}>Back to Hoverseer</a>
     </div>

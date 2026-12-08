@@ -99,6 +99,10 @@ Fresh single-environment Docker deployments perform this automatically. Use thes
 
 Open Studio and Temporal Web on localhost through Compose or kubectl port forwarding.
 
+## Workspace navigation
+
+In workspace execution mode, `/` opens the active workspace home and `/workflows` opens the currently selected HITLy workspace and pins the browser URL to `/w/WORKSPACE_ID/workflows`. `/w/WORKSPACE_ID` is its bookmarkable home; the workspace in the URL is checked live, not inferred from a changing browser cookie. Studio displays the HITLy workspace name and links back to that exact home. Sign in with HITLy in a separate tab and return to the original bookmark. The shared Homepage remains an infrastructure dashboard. The legacy single-environment mode still shares workflow resources.
+
 ## Generated workspace configuration (Docker Compose)
 
 For new trusted-team deployments, the generated overlay derives every namespace, directory, service name and Studio URL from a single ordered list of real HITLy workspace IDs in `.workspaces/ids.json`. Node.js 24 is required on the host for this mode. `./hoverseer docker up` regenerates `.workspaces/compose.yaml`; do not edit that output. IDs use HITLy's `ws_` plus 32 lowercase hexadecimal characters; namespace names replace the underscore with a hyphen. Studio ports start at 3100 and are stable when IDs are appended. Do not reorder or remove IDs from a deployed registry. Each worker reads its own private `.workspaces/ws-….env` file; generated mode requires the file to exist. No secrets appear in the generated overlay.
