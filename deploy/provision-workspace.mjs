@@ -69,7 +69,7 @@ async function provision() {
   }
 
   const workspace = await request('workspace');
-  if (workspace.id !== id || workspace.role !== 'owner') throw Error('Workspace ownership required');
+  if (workspace.id !== id || !['owner', 'admin'].includes(workspace.role)) throw Error('Workspace administrator required');
   const registered = ids.includes(id);
   if (existsSync(directory) && !lstatSync(directory).isDirectory()) throw Error('Invalid workspace directory');
   const staged = existsSync(pending);

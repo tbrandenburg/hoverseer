@@ -101,7 +101,7 @@ export async function buildServer({
     ...request.principal,
     executionNamespace: runs.namespace(request.principal),
     workspaceExecution: workspaceExecutions !== null,
-    studioUrl: request.principal.kind === 'user' && workspaceExecutions !== null
+    studioUrl: request.principal.kind === 'user' && ['owner', 'admin'].includes(request.principal.workspace.role) && workspaceExecutions !== null
       ? studioUrls.get(runs.namespace(request.principal)) ?? null : null,
   }));
 
@@ -125,7 +125,8 @@ export async function buildServer({
     const [workspaceId] = entry;
     const result = await membership({ cookie: request.headers.cookie, [workspaceHeader]: workspaceId }, { allowCookie: true });
     if (result.failure) return reply.code(result.failure.status).send({ message: result.failure.message });
-    if (result.principal.kind !== 'user' || result.principal.workspace.id !== workspaceId) {
+    if (result.principal.kind !== 'user' || result.principal.workspace.id !== workspaceId ||
+        !['owner', 'admin'].includes(result.principal.workspace.role)) {
       return reply.code(403).send({ message: 'Studio access denied' });
     }
     if (includeContext) return { workspace: result.principal.workspace };

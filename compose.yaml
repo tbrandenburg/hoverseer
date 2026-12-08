@@ -92,6 +92,7 @@ services:
       BETTER_AUTH_URL: http://localhost:3001
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Run ./hoverseer init}
       HITLY_REQUIRE_VERIFIED_EMAIL: "false"
+      HITLY_SIGNUP_ENABLED: ${HITLY_SIGNUP_ENABLED:-true}
       HITLY_MAIL_TRANSPORT: log
       HOVERSEER_PUBLIC_URL: ${HOVERSEER_PUBLIC_URL:-http://localhost:${HOVERSEER_API_PORT:-8081}}
     ports:
