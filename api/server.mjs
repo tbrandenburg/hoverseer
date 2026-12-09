@@ -1,6 +1,6 @@
 import Fastify from 'fastify';
 import swagger from '@fastify/swagger';
-import { loadCatalog, savedCatalogState } from './catalog.mjs';
+import { loadCatalog, savedCatalogState, savedProjects } from './catalog.mjs';
 import { accessCheck, bearerAuth, fastifyAuth } from './auth.mjs';
 import { withWorkspace, workspaceHeader, listWorkspaces } from './workspace.mjs';
 import { RunError, workflowIdPattern } from './runs.mjs';
@@ -146,6 +146,24 @@ export async function buildServer({
   app.get('/v1/workspace/workflows', { onRequest: auth, schema: { hide: true } }, async request => {
     const entry = request.principal.kind === 'user' ? workspaceExecutions?.get(request.principal.workspace.id) : undefined;
     return catalogEntries(entry?.catalog ?? catalog);
+  });
+
+  app.get('/v1/workspace/projects', { onRequest: auth, schema: { hide: true } }, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const principal = request.principal;
+    if (principal.kind !== 'user' || !['owner', 'admin'].includes(principal.workspace.role)) {
+      return reply.code(403).send({ message: 'Workspace administrator required' });
+    }
+    const entry = workspaceExecutions?.get(principal.workspace.id);
+    // In managed mode auth already rejects unprovisioned workspaces.
+    if (workspaceExecutions !== null && !entry?.directory) {
+      return reply.code(403).send({ message: 'Workspace execution is not configured' });
+    }
+    try {
+      return await savedProjects(entry?.catalog ?? catalog, entry?.directory ?? storageDir);
+    } catch {
+      return reply.code(503).send({ message: 'Saved projects are unavailable' });
+    }
   });
 
   app.get('/v1/workspace/deployment', { onRequest: auth, schema: { hide: true } }, async (request, reply) => {

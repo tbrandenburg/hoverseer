@@ -102,6 +102,9 @@ test('the workflow UI serves its own assets and exposes catalog revision metadat
   assert.ok(page.body.indexOf('id="workflows-card"') < page.body.indexOf('id="approvals-card"'));
   assert.ok(page.body.indexOf('id="approvals-card"') < page.body.indexOf('id="runs-card"'));
   assert.ok(page.body.indexOf('id="runs-card"') < page.body.indexOf('id="studio-card"'));
+  assert.match(page.body, /id="saved-projects" hidden/);
+  assert.equal((await app.inject('/v1/workspace/projects')).statusCode, 401);
+  assert.equal((await app.inject({ url: '/v1/workspace/projects', headers: auth })).statusCode, 403);
   const script = await app.inject('/workflows/app.mjs');
   assert.match(script.headers['content-type'], /^text\/javascript/);
   assert.equal((await app.inject('/workflows/style.css')).statusCode, 200);

@@ -280,6 +280,35 @@ function setup() {
     }
   }
 
+  async function loadSavedProjects() {
+    find('saved-projects').hidden = false;
+    const status = find('projects-status');
+    try {
+      const projects = await getJson('/v1/workspace/projects', { headers: { 'x-hitly-workspace-id': workspaceId } });
+      const labels = {
+        unpublished: 'Not in runnable catalog',
+        changed: 'Saved changes — reload required',
+        missing: 'Saved definition missing',
+        loaded: 'Loaded in API catalog',
+      };
+      for (const { project, state } of projects) {
+        const item = document.createElement('li');
+        const name = document.createElement('a');
+        name.href = joinedUrl(studioUrl, 'workflows/' + encodeURIComponent(project));
+        name.textContent = project;
+        const detail = document.createElement('span');
+        detail.textContent = labels[state];
+        item.append(name, detail);
+        find('projects-list').append(item);
+      }
+      status.textContent = projects.length
+        ? 'Saving in Studio does not publish a workflow. Ask the deployment administrator to update the catalog and reload.'
+        : 'No saved projects. Create or import a workflow in Studio.';
+    } catch {
+      status.textContent = 'Saved projects are unavailable.';
+    }
+  }
+
   async function loadDeploymentState() {
     try {
       const { state } = await getJson('/v1/workspace/deployment', { headers: { 'x-hitly-workspace-id': workspaceId } });
@@ -408,6 +437,7 @@ function setup() {
       } else if (!explicitHome || !workspaceMode) {
         find('workspace').hidden = false;
         await loadCatalog();
+        if (studioUrl && ['owner', 'admin'].includes(identity.workspace.role)) void loadSavedProjects();
       }
     } catch (error) {
       anonymous = error.status === 401;
