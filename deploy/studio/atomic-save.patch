@@ -1,0 +1,75 @@
+--- a/src/lib/server/workflowStore.ts
++++ b/src/lib/server/workflowStore.ts
+@@ -13,7 +13,8 @@
+  * See the License for the specific language governing permissions and
+  * limitations under the License.
+  */
+-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
++import { randomUUID } from 'node:crypto';
++import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+ import path from 'node:path';
+ import process from 'node:process';
+ 
+@@ -136,7 +137,15 @@
+   async save(name: string, workflow: ZigflowWorkflow): Promise<void> {
+     const file = this.#fileFor(name);
+     await mkdir(path.dirname(file), { recursive: true });
+-    await writeFile(file, stringifyWorkflowYaml(workflow), 'utf8');
++    // Readers must see the previous or the complete new YAML, never a
++    // truncated document while writeFile is in progress.
++    const temp = path.join(path.dirname(file), '.workflow-' + randomUUID());
++    try {
++      await writeFile(temp, stringifyWorkflowYaml(workflow), { encoding: 'utf8', flag: 'wx' });
++      await rename(temp, file);
++    } finally {
++      await rm(temp, { force: true });
++    }
+   }
+ 
+   async remove(name: string): Promise<void> {
+--- a/src/lib/server/workflowStore.test.ts
++++ b/src/lib/server/workflowStore.test.ts
+@@ -13,7 +13,7 @@
+  * See the License for the specific language governing permissions and
+  * limitations under the License.
+  */
+-import { mkdtemp, rm } from 'node:fs/promises';
++import { mkdtemp, readdir, rm } from 'node:fs/promises';
+ import { tmpdir } from 'node:os';
+ import path from 'node:path';
+ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+@@ -61,7 +61,33 @@
+     expect(await store.load('sample')).toEqual(workflow);
+   });
+ 
+-  it('throws WorkflowNotFoundError for a missing workflow', async () => {
++  it('keeps the previous or complete next workflow readable during saves', async () => {
++    const first = sample();
++    const second = sample();
++    first.document.title = 'first';
++    second.document.title = 'second';
++    // Give a direct truncate-and-write implementation a visible read window.
++    first.document.summary = 'a'.repeat(256 * 1024);
++    second.document.summary = 'b'.repeat(256 * 1024);
++    await store.save('atomic', first);
++    await Promise.all([
++      (async () => {
++        for (let i = 0; i < 12; i++) {
++          await store.save('atomic', i % 2 === 0 ? second : first);
++        }
++      })(),
++      (async () => {
++        for (let i = 0; i < 24; i++) {
++          const loaded = await store.load('atomic');
++          expect(loaded).toEqual(loaded?.document.title === 'first' ? first : second);
++        }
++      })(),
++    ]);
++    expect(await store.load('atomic')).toEqual(first);
++    expect(await readdir(path.join(dir, 'atomic'))).toEqual(['workflow.yaml']);
++  });
++
++  it('throws WorkflowNotFoundError for a missing workflow', async () => {
+     await expect(store.load('does-not-exist')).rejects.toBeInstanceOf(
+       WorkflowNotFoundError,
+     );
