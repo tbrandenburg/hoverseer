@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { lstat, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 
@@ -50,4 +50,27 @@ export async function savedCatalogState(loaded, catalogFile, storageDir) {
   } catch {
     return 'invalid';
   }
+}
+
+/** Author-only inventory. A loaded catalog is not proof of worker health. */
+export async function savedProjects(loaded, storageDir) {
+  const projects = new Map(loaded.map(item => [item.project, { project: item.project, state: 'missing' }]));
+  for (const directory of await readdir(storageDir, { withFileTypes: true })) {
+    const project = directory.name;
+    if (!directory.isDirectory() || !projectPattern.test(project)) continue;
+    const path = join(storageDir, project, 'workflow.yaml');
+    let source;
+    try {
+      if (!(await lstat(path)).isFile()) continue;
+      source = await readFile(path, 'utf8');
+    } catch (error) {
+      if (error.code === 'ENOENT') continue;
+      throw error;
+    }
+    const revision = createHash('sha256').update(source).digest('hex');
+    const entries = loaded.filter(item => item.project === project);
+    const state = !entries.length ? 'unpublished' : entries.every(item => item.revision === revision) ? 'loaded' : 'changed';
+    projects.set(project, { project, state });
+  }
+  return [...projects.values()].sort((a, b) => a.project.localeCompare(b.project));
 }

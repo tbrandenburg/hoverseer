@@ -11,6 +11,8 @@ Create a project in Studio or import an existing Zigflow YAML file. Import valid
 ./hoverseer docker reload
 ```
 
+In Hoverseer's Run workflows page, owners and administrators can see saved projects separately from the runnable catalog. A saved project that is not in the loaded catalog cannot be started from this page. The deployment maintainer must add its mapping to the applicable catalog and reload. The bundled shell example is intentionally not exposed for ordinary runs. Members see only the loaded runnable catalog.
+
 Use the same commands with `kubernetes` on that backend. Reload registers the saved definitions with Zigflow. Let active runs finish before reloading a changed definition, since a new definition can change how Temporal replays those runs. The seed step preserves existing Studio edits across restarts.
 
 ### Add a human approval

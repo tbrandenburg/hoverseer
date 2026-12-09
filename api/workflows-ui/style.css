@@ -82,3 +82,9 @@ pre { background: #111a26; border-radius: .5rem; margin-bottom: 0; overflow: aut
 @media (max-width: 42rem) {
   .topbar-inner { align-items: flex-start; flex-direction: column; padding-block: .75rem; }
 }
+
+#saved-projects { border-top: 1px solid var(--line); margin-top: 1.25rem; padding-top: 1rem; }
+#saved-projects .lede { font-size: .85rem; }
+#projects-list { list-style: none; padding: 0; margin: .75rem 0 0; display: grid; gap: .75rem; }
+#projects-list li { display: grid; gap: .25rem; overflow-wrap: anywhere; }
+#projects-list span { color: var(--muted); font-size: .8rem; }
