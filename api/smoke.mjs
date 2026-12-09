@@ -997,7 +997,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.equal((await fetch(alicePublicationUrl)).status, 401);
   assert.equal((await bobContext.request.get(alicePublicationUrl)).status(), 403);
   assert.equal((await context.request.get(studioTeam + '/api/hoverseer/catalog')).status(), 403);
-  const initialPublication = await json(alicePublicationUrl, { headers: { cookie: alice.headers.cookie ?? '' } });
+  const initialPublication = await (await context.request.get(alicePublicationUrl)).json();
   assert.ok(initialPublication.projects.includes('shell-example'));
   assert.equal((await context.request.post(alicePublicationUrl, {
     headers: { origin: studioB }, data: { action: 'publish', alias: 'untrusted', project: 'shell-example', etag: initialPublication.etag },
