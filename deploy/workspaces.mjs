@@ -23,6 +23,7 @@ export function renderCompose(ids) {
   const entries = workspaceEntries(ids);
   const mapping = Object.fromEntries(entries.map(({ id, namespace }) => [id, namespace]));
   const urls = Object.fromEntries(entries.map(({ namespace, origin }) => [namespace, origin]));
+  const internalUrls = Object.fromEntries(entries.map(({ namespace }) => [namespace, 'http://studio-' + namespace + ':3000']));
   // JSON strings are valid YAML scalars, including the JSON-valued env vars.
   const q = JSON.stringify;
   const lines = [
@@ -45,6 +46,7 @@ export function renderCompose(ids) {
     '      HOVERSEER_WORKSPACE_ROOT: /workspace-data',
     '      HOVERSEER_WORKSPACE_DEPLOYED_ROOT: /workspace-deployed',
     '      HOVERSEER_WORKSPACE_STUDIO_URLS: ' + q(q(urls)),
+    '      HOVERSEER_WORKSPACE_STUDIO_INTERNAL_URLS: ' + q(q(internalUrls)),
     '    volumes:',
     '      - ./workspace-data:/workspace-data:ro',
     '      - ./workspace-deployed:/workspace-deployed:ro',
