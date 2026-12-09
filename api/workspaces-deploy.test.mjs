@@ -15,6 +15,7 @@ test('one workspace ID determines its namespace, directory, workers and Studio U
     assert.ok(generated.includes('zigflow-' + ns + ':'));
     assert.ok(generated.includes('cruncher-' + ns + ':'));
     assert.ok(generated.includes('./workspace-data/' + ns + ':/workflows'));
+    assert.ok(generated.includes('./workspace-deployed/' + ns + ':/workspace-deployed:ro'));
     assert.ok(generated.includes('HOVERSEER_HITLY_WORKSPACE_ID: ' + id));
     assert.ok(generated.includes('ORIGIN: http://localhost:' + port));
     assert.ok(generated.includes('127.0.0.1:' + port + ':3000'));
