@@ -993,6 +993,19 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.equal((await fetch(api + '/v1/studio-access/workspace-a', { headers: auth })).status, 401);
   const oldStudio = await fetch(studio + definitionPath, { signal: AbortSignal.timeout(3000) }).catch(() => null);
   assert.ok(!oldStudio || !oldStudio.ok, 'Legacy Studio must no longer expose workflow data');
+  const alicePublicationUrl = studioA + '/api/hoverseer/catalog';
+  assert.equal((await fetch(alicePublicationUrl)).status, 401);
+  assert.equal((await bobContext.request.get(alicePublicationUrl)).status(), 403);
+  assert.equal((await context.request.get(studioTeam + '/api/hoverseer/catalog')).status(), 403);
+  const initialPublication = await json(alicePublicationUrl, { headers: { cookie: alice.headers.cookie ?? '' } });
+  assert.ok(initialPublication.projects.includes('shell-example'));
+  assert.equal((await context.request.post(alicePublicationUrl, {
+    headers: { origin: studioB }, data: { action: 'publish', alias: 'untrusted', project: 'shell-example', etag: initialPublication.etag },
+  })).status(), 403, 'Cross-origin catalog mutation denied');
+  assert.equal((await bobContext.request.post(alicePublicationUrl, {
+    headers: { origin: studioA }, data: { action: 'publish', alias: 'untrusted', project: 'shell-example', etag: initialPublication.etag },
+  })).status(), 403, 'Cross-workspace author mutation denied');
+
 
   const studioHomePage = await context.newPage();
   await studioHomePage.goto(studioA + '/workflows/refund-review', { waitUntil: 'domcontentloaded' });
