@@ -419,6 +419,11 @@ case "$backend:$action" in
   docker:up)
     require_env
     if workspace_mode; then
+      mkdir -p -m 755 workspace-deployed
+      if [[ -L workspace-deployed || ! -d workspace-deployed ]]; then
+        printf '%s\n' 'Invalid deployed snapshot root.' >&2
+        exit 2
+      fi
       while IFS= read -r ns; do
         [[ -n $ns ]] || continue
         if [[ ! -L workspace-deployed/$ns/current ]]; then
