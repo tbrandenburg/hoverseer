@@ -1126,6 +1126,16 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.equal(independentRefund.inputSchema.properties.extra.type, 'string');
   assert.equal((await fetch(api + '/v1/workflows/refund-review/runs', post(refund, alice.headers))).status, 409);
   await complete('protected Studio edited execution', await json(api + independentRefund.startUrl, post({ ...refund, extra: 'private schema' }, alice.headers), 202), 'approved-protected-edit', alice.headers);
+  const deployedAlice = await json(api + '/v1/workspace/workflows', { headers: alice.headers });
+  const publishedShell = deployedAlice.find(i => i.name === 'alice-shell');
+  assert.equal(publishedShell.startUrl, '/v1/workspace/workflows/alice-shell/runs');
+  assert.equal((await fetch(api + publishedShell.startUrl, post({ message: 'denied' }, bobPrivate))).status, 404);
+  assert.ok(!(await json(api + '/v1/workspace/workflows', { headers: bobPrivate })).some(i => i.name === 'alice-shell' || i.name === 'bob-staged'));
+  assert.ok(!(await json(api + '/v1/workflows')).some(i => i.name === 'alice-shell'));
+  const publishedRun = await json(api + publishedShell.startUrl, post({ message: 'published-alice' }, alice.headers), 202);
+  const publishedResult = await complete('Alice published private shell', publishedRun, undefined, alice.headers);
+  assert.match(JSON.stringify(publishedResult.result), /published-alice/);
+  assert.equal((await json(api + '/v1/workspace/projects', { headers: alice.headers })).find(i => i.project === 'shell-example').state, 'loaded');
   assert.deepEqual(await json(api + '/v1/workspace/deployment', { headers: alice.headers }), { state: 'current' });
   await deploymentPage.reload({ waitUntil: 'domcontentloaded' });
   await deploymentPage.locator('#deployment-state').filter({ hasText: 'Saved managed definitions match' }).waitFor();
