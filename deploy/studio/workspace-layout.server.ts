@@ -15,5 +15,5 @@ export const load: LayoutServerLoad = async ({ request }) => {
     throw new Error('Invalid workspace context');
   }
   return { workspaceNamespace, workspaceName: workspace.name,
-    workflowsUrl: new URL('/w/' + workspace.id, fallback).href };
+    workflowsUrl: new URL('/w/' + workspace.id + '/workflows', fallback).href };
 };

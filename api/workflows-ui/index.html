@@ -47,7 +47,7 @@
     <div id="workspace" class="workspace" hidden>
       <aside class="catalog" aria-label="Workflow inventory">
         <h2>Workflows</h2>
-        <div id="author-actions" class="inventory-actions" hidden><a id="new-workflow-link" class="secondary" hidden>New workflow</a><a id="import-workflow-link" class="secondary">Import YAML</a></div>
+        <div id="author-actions" class="inventory-actions" hidden><button id="new-workflow-link" class="primary" type="button" hidden>New workflow</button><button id="import-workflow-link" class="secondary" type="button">Import YAML</button></div>
         <p id="catalog-status" role="status">Loading workflows…</p>
         <ul id="catalog"></ul>
       </aside>
@@ -78,6 +78,30 @@
         </form>
       </section>
     </div>
+    <dialog id="author-dialog" aria-labelledby="author-title" aria-describedby="author-description">
+      <form id="author-form">
+        <h2 id="author-title"></h2>
+        <p id="author-description" class="lede"></p>
+        <div id="author-create-fields" class="author-fields" hidden>
+          <label>Project name<input id="author-project-name" maxlength="60" pattern="[a-z][a-z0-9]*(?:-[a-z0-9]+)*" autocomplete="off" placeholder="my-workflow" required></label>
+          <p class="hint">Use lowercase letters, numbers and single hyphens.</p>
+          <label id="author-file-label" hidden>YAML file (optional)<input id="author-yaml-file" type="file" accept=".yaml,.yml,application/yaml,text/yaml"></label>
+          <label id="author-yaml-label" hidden>Workflow YAML<textarea id="author-yaml" rows="12" spellcheck="false" placeholder="document:"></textarea></label>
+        </div>
+        <div id="author-publication-fields" class="author-fields" hidden>
+          <label>Saved project<input id="author-saved-project" readonly></label>
+          <label>Workflow name<input id="author-alias" maxlength="80" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" placeholder="my-workflow" required></label>
+          <p class="hint">An operator must validate and activate the workspace. Existing runs use the active version until then.</p>
+          <div id="author-published-aliases" class="author-fields"></div>
+        </div>
+        <p id="author-message" role="status" aria-live="polite"></p>
+        <div class="dialog-controls">
+          <button type="button" id="author-cancel" class="secondary">Cancel</button>
+          <button type="submit" id="author-submit" class="primary"></button>
+        </div>
+      </form>
+    </dialog>
+    <p id="author-feedback" role="status" class="lede" hidden></p>
     <section id="run" class="details run" aria-labelledby="run-title" hidden>
       <div class="details-header">
         <div>

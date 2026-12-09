@@ -20,7 +20,8 @@ export function createJourneyCapture(directory) {
     }
     await page.screenshot({
       path: directory + '/' + path,
-      fullPage: true,
+      // A native modal backdrop covers the viewport, not a stitched full page.
+      fullPage: !(await page.locator('#author-dialog[open]').isVisible()),
       animations: 'disabled',
       mask: emptyLogin ? [] : [sensitive],
       maskColor: '#808080',

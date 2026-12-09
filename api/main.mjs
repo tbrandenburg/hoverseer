@@ -54,6 +54,7 @@ const app = await buildServer({
   catalogFile,
   workspaceExecutions,
   workspaceStudioUrls: JSON.parse(process.env.HOVERSEER_WORKSPACE_STUDIO_URLS || '{}'),
+  workspaceStudioInternalUrls: JSON.parse(process.env.HOVERSEER_WORKSPACE_STUDIO_INTERNAL_URLS || '{}'),
   token: process.env.HOVERSEER_API_TOKEN,
   sessionUrl: process.env.HITLY_URL ?? 'http://hotl:3001',
   logger: true,

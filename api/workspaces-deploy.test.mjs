@@ -12,6 +12,7 @@ test('one workspace ID determines its namespace, directory, workers and Studio U
   for (const [id, ns, port] of [[alice, a, 3100], [bob, b, 3101]]) {
     assert.ok(generated.includes(JSON.stringify(JSON.stringify({ [alice]: a, [bob]: b }))));
     assert.ok(generated.includes('studio-' + ns + ':'));
+    assert.ok(generated.includes('http://studio-' + ns + ':3000'));
     assert.ok(generated.includes('zigflow-' + ns + ':'));
     assert.ok(generated.includes('cruncher-' + ns + ':'));
     assert.ok(generated.includes('./workspace-data/' + ns + ':/workflows'));

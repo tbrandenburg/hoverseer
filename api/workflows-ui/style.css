@@ -34,8 +34,8 @@ h2 { font-size: 1.15rem; }
 button, input, select, textarea { font: inherit; }
 button, .secondary { border: 1px solid var(--line); border-radius: .45rem; padding: .65rem .85rem; cursor: pointer; }
 .secondary { white-space: nowrap; text-decoration: none; }
-#catalog button { width: 100%; text-align: left; color: inherit; background: #111a26; }
-#catalog button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+#catalog .workflow-choice { width: 100%; text-align: left; color: inherit; background: #111a26; }
+#catalog .workflow-choice[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .revision { margin: 1rem 0 1.4rem; font-size: .85rem; }
 fieldset { min-width: 0; margin: 0; border: 1px solid var(--line); border-radius: .55rem; padding: .9rem; }
 legend { padding-inline: .35rem; font-weight: 650; }
@@ -88,3 +88,27 @@ pre { background: #111a26; border-radius: .5rem; margin-bottom: 0; overflow: aut
 .inventory-item > span { color: var(--muted); font-size: .85rem; line-height: 1.4; }
 .inventory-actions { display: flex; flex-wrap: wrap; gap: .45rem .8rem; align-items: center; font-size: .85rem; }
 .inventory-actions .secondary { white-space: normal; }
+
+/* Authoring belongs to the same workspace surface as the inventory. */
+button.secondary { color: var(--accent); background: transparent; }
+.primary { background: var(--accent); color: #0a3029; font-weight: 750; }
+button:disabled { opacity: .55; cursor: not-allowed; }
+.inventory-publication { color: var(--accent); text-decoration: underline; text-underline-offset: .2em; background: none; border: 0; padding: 0; }
+#author-dialog { width: min(40rem, calc(100% - 2rem)); max-height: calc(100% - 2rem); overflow: auto; margin: auto; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: .85rem; padding: clamp(1rem, 3vw, 1.75rem); box-shadow: 0 18px 70px #0008; }
+#author-dialog::backdrop { background: #070d17b8; }
+#author-dialog h2 { font-size: 1.4rem; }
+#author-form, .author-fields { display: grid; gap: .85rem; }
+#author-form .lede { margin-top: 0; }
+#author-yaml { min-height: 12rem; }
+#author-message:empty { display: none; }
+#author-message, #author-feedback { color: var(--accent); line-height: 1.5; overflow-wrap: anywhere; }
+.hint { color: var(--muted); font-size: .85rem; line-height: 1.5; }
+.dialog-controls, .alias-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .65rem; }
+.dialog-controls { justify-content: flex-end; border-top: 1px solid var(--line); padding-top: 1rem; }
+.alias-row { border-top: 1px solid var(--line); padding-top: .75rem; overflow-wrap: anywhere; }
+@media (max-width: 42rem) {
+  #author-dialog { width: calc(100% - 1rem); max-height: calc(100% - 1rem); }
+  .dialog-controls button { flex: 1; }
+}
+
+#author-message.error { color: #ffb4a9; }

@@ -1,7 +1,7 @@
 import Fastify from 'fastify';
 import swagger from '@fastify/swagger';
 import { loadCatalog, savedCatalogState, savedProjects } from './catalog.mjs';
-import { accessCheck, bearerAuth, fastifyAuth } from './auth.mjs';
+import { accessCheck, bearerAuth, fastifyAuth, sessionCookie } from './auth.mjs';
 import { withWorkspace, workspaceHeader, listWorkspaces } from './workspace.mjs';
 import { RunError, workflowIdPattern } from './runs.mjs';
 import { routeRuns } from './execution.mjs';
@@ -41,7 +41,7 @@ function sendRunError(request, reply, cause) {
 }
 
 export async function buildServer({
-  client, storageDir, catalogFile, token, sessionUrl, workspaceExecutions = null, workspaceStudioUrls = {}, logger = false, publicOrigin = 'http://localhost:8081', ui,
+  client, storageDir, catalogFile, token, sessionUrl, workspaceExecutions = null, workspaceStudioUrls = {}, workspaceStudioInternalUrls = {}, logger = false, publicOrigin = 'http://localhost:8081', ui,
 }) {
   const catalog = await loadCatalog(catalogFile, storageDir);
   const origin = new URL(publicOrigin);
@@ -55,6 +55,14 @@ export async function buildServer({
       throw Error('Workspace Studio URLs must be HTTP(S) origins');
     }
     studioUrls.set(namespace, url.origin);
+  }
+  const studioInternal = new Map();
+  for (const [namespace, value] of Object.entries(workspaceStudioInternalUrls)) {
+    const url = new URL(value);
+    if (!studioUrls.has(namespace) || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.href !== url.origin + '/') {
+      throw Error('Workspace Studio internal URLs must be configured HTTP(S) origins');
+    }
+    studioInternal.set(namespace, url.origin);
   }
   const app = Fastify({ logger, bodyLimit: 1024 * 1024 });
   app.decorateRequest('principal', null);
@@ -166,6 +174,35 @@ export async function buildServer({
     } catch (cause) {
       return sendRunError(request, reply, cause);
     }
+  });
+
+  // Only proxy the fixed catalog route to the Studio bound to the authenticated
+  // workspace. Studio independently rechecks its own live owner/admin access.
+  app.route({
+    method: ['GET', 'POST'], url: '/v1/workspace/authoring',
+    onRequest: auth, schema: { hide: true },
+    handler: async (request, reply) => {
+      const principal = request.principal;
+      const cookie = sessionCookie(request.headers.cookie);
+      if (principal.kind !== 'user' || !cookie || request.headers.authorization !== undefined ||
+          !['owner', 'admin'].includes(principal.workspace.role) || workspaceExecutions === null) {
+        return reply.code(403).send({ message: 'Managed workspace author session required' });
+      }
+      const ns = runs.namespace(principal);
+      const target = studioInternal.get(ns);
+      if (!target) return reply.code(503).send({ message: 'Workspace authoring endpoint is not configured' });
+      try {
+        const response = await fetch(new URL('/api/hoverseer/catalog', target), {
+          method: request.method, redirect: 'error', cache: 'no-store',
+          headers: { cookie, origin: studioUrls.get(ns), ...(request.method === 'POST' ? { 'content-type': 'application/json' } : {}) },
+          ...(request.method === 'POST' ? { body: JSON.stringify(request.body) } : {}),
+          signal: AbortSignal.timeout(15000),
+        });
+        return reply.code(response.status).send(await response.json());
+      } catch {
+        return reply.code(503).send({ message: 'Workspace authoring is unavailable. Reopen the inventory and retry.' });
+      }
+    },
   });
 
   app.get('/v1/workspace/projects', { onRequest: auth, schema: { hide: true } }, async (request, reply) => {

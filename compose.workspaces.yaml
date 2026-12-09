@@ -20,6 +20,7 @@ services:
       HOVERSEER_WORKSPACE_ROOT: /workspace-data
       HOVERSEER_WORKSPACE_DEPLOYED_ROOT: /workspace-deployed
       HOVERSEER_WORKSPACE_STUDIO_URLS: '{"workspace-a":"http://localhost:3002","workspace-b":"http://localhost:3003","workspace-team":"http://localhost:3004"}'
+      HOVERSEER_WORKSPACE_STUDIO_INTERNAL_URLS: '{"workspace-a":"http://studio-a:3000","workspace-b":"http://studio-b:3000","workspace-team":"http://studio-team:3000"}'
     volumes:
       - ./workspace-data:/workspace-data:ro
       - ./workspace-deployed:/workspace-deployed:ro
