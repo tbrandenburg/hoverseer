@@ -1,5 +1,5 @@
 import type { RequestHandler } from './$types';
-import { readPublication, changePublication, PublicationError } from '$lib/hoverseer/publication.mjs';
+import { readPublication, changePublication, PublicationError } from '#lib/hoverseer/publication.mjs';
 
 // This route inherits Studio's per-request HITLy owner/admin authorization and
 // same-origin write checks. There is no public API or privileged reload route.
