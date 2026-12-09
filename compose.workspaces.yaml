@@ -18,9 +18,11 @@ services:
     environment:
       HOVERSEER_WORKSPACE_NAMESPACES: "${HOVERSEER_WORKSPACE_NAMESPACES:?Set the workspace namespace JSON mapping}"
       HOVERSEER_WORKSPACE_ROOT: /workspace-data
+      HOVERSEER_WORKSPACE_DEPLOYED_ROOT: /workspace-deployed
       HOVERSEER_WORKSPACE_STUDIO_URLS: '{"workspace-a":"http://localhost:3002","workspace-b":"http://localhost:3003","workspace-team":"http://localhost:3004"}'
     volumes:
       - ./workspace-data:/workspace-data:ro
+      - ./workspace-deployed:/workspace-deployed:ro
   studio-a: &studio-workspace
     image: hoverseer-studio:local
     environment:
@@ -53,13 +55,13 @@ services:
       - "127.0.0.1:3004:3000"
   zigflow-a: &zigflow-workspace
     image: ghcr.io/zigflow/zigflow:0.18.1
-    command: [run, --disable-telemetry, --dir, /workflows, --glob, "*/workflow.yaml"]
+    command: [run, --disable-telemetry, --dir, /workspace-deployed/current, --glob, "*/workflow.yaml"]
     environment:
       TEMPORAL_ADDRESS: temporal:7233
       TEMPORAL_NAMESPACE: workspace-a
       WORKFLOW_FILE: ""
     volumes:
-      - ./workspace-data/workspace-a:/workflows:ro
+      - ./workspace-deployed/workspace-a:/workspace-deployed:ro
     depends_on:
       temporal:
         condition: service_healthy
@@ -71,7 +73,7 @@ services:
       TEMPORAL_NAMESPACE: workspace-b
       WORKFLOW_FILE: ""
     volumes:
-      - ./workspace-data/workspace-b:/workflows:ro
+      - ./workspace-deployed/workspace-b:/workspace-deployed:ro
   zigflow-team:
     <<: *zigflow-workspace
     environment:
@@ -79,7 +81,7 @@ services:
       TEMPORAL_NAMESPACE: workspace-team
       WORKFLOW_FILE: ""
     volumes:
-      - ./workspace-data/workspace-team:/workflows:ro
+      - ./workspace-deployed/workspace-team:/workspace-deployed:ro
   cruncher-a: &cruncher-workspace
     image: hoverseer-cruncher:local
     env_file:
