@@ -1113,6 +1113,11 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
     headers: { origin: studioB },
     data: { action: 'publish', alias: 'bob-staged', project: 'shell-example', etag: bobPublication.etag },
   })).status(), 200);
+  const bobEdited = structuredClone(beforeBob);
+  bobEdited.input.schema.document.properties.bobPending = { type: 'string' };
+  assert.equal((await bobContext.request.put(studioB + definitionPath, {
+    headers: { origin: studioB }, data: bobEdited,
+  })).status(), 200);
   await compose(...overlay, 'restart', 'api');
   await eventually('API restart preserves pending workspace aliases and schemas', async () => {
     const response = await fetch(api + '/v1/workspace/workflows', { headers: alice.headers });
@@ -1120,7 +1125,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   });
   const bobAfterRestart = await json(api + '/v1/workspace/workflows', { headers: bobPrivate });
   assert.ok(!bobAfterRestart.some(i => i.name === 'bob-staged'));
-  assert.equal(bobAfterRestart.find(i => i.name === 'refund-review').inputSchema.properties.extra, undefined);
+  assert.equal(bobAfterRestart.find(i => i.name === 'refund-review').inputSchema.properties.bobPending, undefined);
   await complete('Bob unaffected by pending deployment', await mappedStart(bobPrivate), 'approved-workspace-b', bobPrivate);
   await exec('./hoverseer', ['docker', 'reload', 'workspace-a'], { timeout: 180_000 });
   await eventually('workspace catalog reloaded from edited YAML', async () => {
