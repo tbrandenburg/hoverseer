@@ -283,12 +283,12 @@ function setup() {
     try {
       const projects = await getJson('/v1/workspace/projects', { headers: { 'x-hitly-workspace-id': workspaceId } });
       const labels = {
-        unpublished: 'Not in runnable catalog',
+        unpublished: 'Draft — not published',
         pending: 'Publication staged — operator activation required',
         'pending-removal': 'Unpublication staged — operator activation required',
         changed: 'Saved changes — reload required',
         missing: 'Saved definition missing',
-        loaded: 'Loaded in API catalog',
+        loaded: 'Published — ready to run',
       };
       for (const { project, state } of projects) {
         const item = document.createElement('li');
@@ -436,7 +436,13 @@ function setup() {
       } else if (!explicitHome || !workspaceMode) {
         find('workspace').hidden = false;
         await loadCatalog();
-        if (studioUrl && ['owner', 'admin'].includes(identity.workspace.role)) void loadSavedProjects();
+        if (studioUrl && ['owner', 'admin'].includes(identity.workspace.role)) {
+          if (workspaceMode) {
+            find('new-workflow-link').href = joinedUrl(studioUrl, 'workflows') + '#new-workflow';
+            find('new-workflow-link').hidden = false;
+          }
+          void loadSavedProjects();
+        }
       }
     } catch (error) {
       anonymous = error.status === 401;
