@@ -1,1 +1,4 @@
-[]
+- greeting:
+    text_size: xl
+    text: >-
+      Hoverseer v{{HOMEPAGE_FILE_HOVERSEER_VERSION}}

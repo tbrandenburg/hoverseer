@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -100,6 +100,8 @@ test('the workflow UI serves its own assets and exposes catalog revision metadat
   assert.match(page.body, /data-studio="http:\/\/localhost:3000\/"/);
   assert.doesNotMatch(page.body, /test-token/);
   assert.match(page.body, /<header[\s\S]*id="identity"[\s\S]*<\/header>/);
+  const version = (await readFile(new URL('../VERSION', import.meta.url), 'utf8')).trim();
+  assert.ok(page.body.includes('id="hoverseer-version">v' + version + '</span>'));
   assert.ok(page.body.indexOf('id="workflows-card"') < page.body.indexOf('id="approvals-card"'));
   assert.ok(page.body.indexOf('id="approvals-card"') < page.body.indexOf('id="runs-card"'));
   assert.ok(page.body.indexOf('id="runs-card"') < page.body.indexOf('id="studio-card"'));
@@ -219,4 +221,16 @@ test('dashboard authoring forwards only the authorized workspace catalog route',
   role = 'member';
   assert.equal((await app.inject({ url, headers })).statusCode, 403);
   assert.equal(calls.length, 2);
+});
+
+test('release version agrees with both shipped package manifests and lockfiles', async () => {
+  const version = (await readFile(new URL('../VERSION', import.meta.url), 'utf8')).trim();
+  assert.match(version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/);
+  for (const dir of ['api', 'cruncher']) {
+    const pkg = JSON.parse(await readFile(new URL('../' + dir + '/package.json', import.meta.url), 'utf8'));
+    const lock = JSON.parse(await readFile(new URL('../' + dir + '/package-lock.json', import.meta.url), 'utf8'));
+    assert.equal(pkg.version, version);
+    assert.equal(lock.version, version);
+    assert.equal(lock.packages[''].version, version);
+  }
 });

@@ -2,6 +2,10 @@ import { readFileSync } from 'node:fs';
 
 const loadAsset = name => readFileSync(new URL(`./workflows-ui/${name}`, import.meta.url), 'utf8');
 const html = loadAsset('index.html');
+const version = readFileSync(new URL('../VERSION', import.meta.url), 'utf8').trim();
+if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(version)) {
+  throw new Error('Invalid Hoverseer VERSION');
+}
 const assets = [
   ['app.mjs', 'text/javascript; charset=utf-8'],
   ['style.css', 'text/css; charset=utf-8'],
@@ -29,7 +33,8 @@ export function installWorkflowsUi(app, {
     .replace('data-hitly=""', () => `data-hitly="${attribute(browserUrl(hitlyUrl))}"`)
     .replace('data-studio=""', () => `data-studio="${attribute(browserUrl(studioUrl))}"`)
     .replace('data-temporal=""', () => `data-temporal="${attribute(browserUrl(temporalUrl))}"`)
-    .replace('data-namespace=""', () => `data-namespace="${attribute(namespace)}"`);
+    .replace('data-namespace=""', () => `data-namespace="${attribute(namespace)}"`)
+    .replace('id="hoverseer-version"></span>', () => `id="hoverseer-version">v${attribute(version)}</span>`);
 
   const options = { schema: { hide: true } };
   const servePage = (_request, reply) => reply

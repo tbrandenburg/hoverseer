@@ -242,6 +242,8 @@ See [managed workspace setup](#enable-trusted-multiuser-mode) and [operator main
 
 ## Status
 
+The shared launchpad and workspace dashboard display the Hoverseer release version in their headers, sourced from [VERSION](VERSION). This is the release version, not the upstream Homepage version or a Git commit identifier.
+
 - Docker Compose is the reference deployment, including optional multi-workspace mode. Kubernetes manifests remain single-environment and are not covered by the full-stack acceptance test.
 - Zigflow is pre-1.0 and pinned to `0.18.1`. Its maintainers say backwards-incompatible changes may still occur before v1.0.
 - Zigflow Studio is a work in progress and is treated here as an authoring convenience. Workflows are standard Zigflow YAML, and stock Zigflow runs them.

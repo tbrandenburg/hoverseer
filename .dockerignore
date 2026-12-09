@@ -1,4 +1,5 @@
 *
+!VERSION
 !deploy/
 !deploy/images/
 !deploy/images/*.Dockerfile

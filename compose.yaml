@@ -4,6 +4,7 @@ services:
     image: ghcr.io/gethomepage/homepage:v2.8.0
     environment:
       HOMEPAGE_ALLOWED_HOSTS: ${HOVERSEER_DASHBOARD_HOSTS:-localhost:${HOVERSEER_DASHBOARD_PORT:-8082},127.0.0.1:${HOVERSEER_DASHBOARD_PORT:-8082}}
+      HOMEPAGE_FILE_HOVERSEER_VERSION: /app/config/VERSION
       HOMEPAGE_VAR_STUDIO_URL: ${HOVERSEER_STUDIO_URL:-http://localhost:3000}
       HOMEPAGE_VAR_HOTL_URL: ${HOVERSEER_HOTL_URL:-http://localhost:3001}
       HOMEPAGE_VAR_TEMPORAL_URL: ${HOVERSEER_TEMPORAL_WEB_URL:-http://localhost:8233}
@@ -11,6 +12,7 @@ services:
       HOMEPAGE_VAR_API_DOCS_URL: ${HOVERSEER_API_DOCS_URL:-http://localhost:${HOVERSEER_API_PORT:-8081}/openapi.json}
       HOMEPAGE_VAR_INFISICAL_URL: ${HOVERSEER_INFISICAL_UI_URL:-http://localhost:8084}
     volumes:
+      - ./VERSION:/app/config/VERSION:ro
       - ./deploy/dashboard/settings.yaml:/app/config/settings.yaml:ro
       - ./deploy/dashboard/services.yaml:/app/config/services.yaml:ro
       - ./deploy/dashboard/widgets.yaml:/app/config/widgets.yaml:ro

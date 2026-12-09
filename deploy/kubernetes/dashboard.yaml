@@ -17,6 +17,7 @@ spec:
             - {name: http, containerPort: 3000}
           env:
             - {name: HOMEPAGE_ALLOWED_HOSTS, value: "localhost:8082,127.0.0.1:8082"}
+            - {name: HOMEPAGE_FILE_HOVERSEER_VERSION, value: "/app/config/VERSION"}
             - {name: HOMEPAGE_VAR_STUDIO_URL, value: "http://localhost:3000"}
             - {name: HOMEPAGE_VAR_HOTL_URL, value: "http://localhost:3001"}
             - {name: HOMEPAGE_VAR_TEMPORAL_URL, value: "http://localhost:8233"}
@@ -26,6 +27,7 @@ spec:
           readinessProbe:
             tcpSocket: {port: http}
           volumeMounts:
+            - {name: config, mountPath: /app/config/VERSION, subPath: VERSION, readOnly: true}
             - {name: config, mountPath: /app/config/settings.yaml, subPath: settings.yaml, readOnly: true}
             - {name: config, mountPath: /app/config/services.yaml, subPath: services.yaml, readOnly: true}
             - {name: config, mountPath: /app/config/widgets.yaml, subPath: widgets.yaml, readOnly: true}
