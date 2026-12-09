@@ -121,6 +121,154 @@ function setup() {
   let sessionReady = false;
   let rechecking = false;
 
+  const authorDialog = find('author-dialog');
+  const authorForm = find('author-form');
+  const authorSubmit = find('author-submit');
+  const authorMessage = find('author-message');
+  const authorName = find('author-project-name');
+  const authorYaml = find('author-yaml');
+  const authorAlias = find('author-alias');
+  const authorFile = find('author-yaml-file');
+  let authorMode, authorProject, authorState, authorBusy = false;
+  const authorHeaders = () => ({ 'x-hitly-workspace-id': workspaceId });
+  const authorRequest = body => getJson('/v1/workspace/authoring', body === undefined ? { headers: authorHeaders() } : {
+    method: 'POST', headers: { ...authorHeaders(), 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+
+  function authorPending(busy) {
+    authorBusy = busy;
+    authorSubmit.disabled = busy || (authorMode === 'publication' && !authorState);
+    find('author-cancel').disabled = busy;
+    for (const control of find('author-published-aliases').querySelectorAll('button')) control.disabled = busy;
+  }
+
+  function showAuthorFeedback(message) {
+    const feedback = find('author-feedback');
+    feedback.textContent = message;
+    feedback.hidden = !message;
+  }
+
+  function showPublication(state) {
+    authorState = state;
+    const aliases = Object.entries(state.mapping).filter(([, project]) => project === authorProject).map(([name]) => name);
+    authorAlias.value = aliases[0] ?? authorProject.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const list = find('author-published-aliases');
+    list.replaceChildren();
+    for (const alias of aliases) {
+      const row = document.createElement('div');
+      row.className = 'alias-row';
+      const name = document.createElement('span');
+      name.textContent = alias;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'secondary';
+      button.textContent = 'Stage unpublish ' + alias;
+      button.addEventListener('click', () => void submitAuthor({ action: 'unpublish', alias, etag: authorState.etag }));
+      row.append(name, button);
+      list.append(row);
+    }
+  }
+
+  async function openAuthor(mode, project) {
+    if (!workspaceMode || !studioUrl || authorBusy || rechecking || authorDialog.open) return;
+    authorMode = mode;
+    authorProject = project;
+    authorState = undefined;
+    authorForm.reset();
+    authorMessage.textContent = '';
+    showAuthorFeedback('');
+    const publication = mode === 'publication';
+    const importing = mode === 'import';
+    find('author-title').textContent = publication ? 'Manage publication' : importing ? 'Import YAML' : 'Create a new workflow';
+    find('author-description').textContent = publication
+      ? 'Choose the runnable name for this saved workflow, or stage removal of an existing name.'
+      : importing ? 'Paste a workflow definition or choose a YAML file. It will be saved as a private draft.'
+      : 'Create a private starter workflow, then customize it in the graphical editor.';
+    find('author-create-fields').hidden = publication;
+    find('author-publication-fields').hidden = !publication;
+    find('author-yaml-label').hidden = !importing;
+    find('author-file-label').hidden = !importing;
+    authorName.disabled = publication;
+    authorYaml.disabled = !importing;
+    authorYaml.required = importing;
+    authorFile.disabled = !importing;
+    authorAlias.disabled = !publication;
+    find('author-saved-project').value = project ?? '';
+    find('author-published-aliases').replaceChildren();
+    authorSubmit.textContent = publication ? 'Stage publication' : importing ? 'Import & edit' : 'Create & edit';
+    authorPending(publication);
+    authorDialog.showModal();
+    if (publication) {
+      authorMessage.textContent = 'Loading saved publication…';
+      try {
+        const state = await authorRequest();
+        if (!state.projects.includes(project)) throw Error('This saved project is no longer available.');
+        showPublication(state);
+        authorMessage.textContent = '';
+      } catch (error) {
+        authorMessage.textContent = error.message;
+      } finally {
+        authorPending(false);
+        authorAlias.focus();
+      }
+    } else authorName.focus();
+  }
+
+  async function submitAuthor(body) {
+    if (!authorDialog.open || authorBusy || rechecking) return;
+    authorPending(true);
+    authorMessage.textContent = 'Saving…';
+    try {
+      const value = await authorRequest(body);
+      if (body.action === 'create') {
+        window.location.assign(joinedUrl(studioUrl, 'workflows/' + encodeURIComponent(value.project)));
+        return;
+      }
+      authorDialog.close();
+      showAuthorFeedback('Saved catalog updated. An operator must validate and activate this workspace before runs change.');
+      await loadCatalog();
+    } catch (error) {
+      authorMessage.textContent = error.message;
+      // Do not silently retry a stale publication; refresh and require a new confirmation.
+      if (authorMode === 'publication' && error.status === 409) {
+        authorState = undefined;
+        try {
+          const state = await authorRequest();
+          if (!state.projects.includes(authorProject)) throw Error('Saved project is no longer available.');
+          showPublication(state);
+          authorMessage.textContent += ' Current publication loaded; review and confirm again.';
+        } catch { authorMessage.textContent += ' Close and reopen this dialog to retry.'; }
+      }
+    } finally { authorPending(false); }
+  }
+
+  find('new-workflow-link').addEventListener('click', () => void openAuthor('new'));
+  find('import-workflow-link').addEventListener('click', () => void openAuthor('import'));
+  find('author-cancel').addEventListener('click', () => { if (!authorBusy) authorDialog.close(); });
+  authorDialog.addEventListener('cancel', event => { if (authorBusy) event.preventDefault(); });
+  authorDialog.addEventListener('close', () => { authorForm.reset(); authorMessage.textContent = ''; });
+  authorFile.addEventListener('change', async () => {
+    const file = authorFile.files[0];
+    if (!file) return;
+    if (file.size > 256000) { authorMessage.textContent = 'Choose a YAML file smaller than 256 KB.'; return; }
+    try {
+      const source = await file.text();
+      if (authorDialog.open && authorMode === 'import' && authorFile.files[0] === file) {
+        authorYaml.value = source;
+        authorMessage.textContent = '';
+      }
+    } catch { authorMessage.textContent = 'Could not read the selected file.'; }
+  });
+  authorForm.addEventListener('submit', event => {
+    event.preventDefault();
+    if (authorMode === 'publication') {
+      if (authorState) void submitAuthor({ action: 'publish', alias: authorAlias.value, project: authorProject, etag: authorState.etag });
+    } else {
+      if (authorMode === 'import' && !authorYaml.value.trim()) { authorMessage.textContent = 'Enter workflow YAML to import.'; return; }
+      void submitAuthor({ action: 'create', project: authorName.value, yaml: authorMode === 'import' ? authorYaml.value : '' });
+    }
+  });
+
   const fieldValues = () => readFields(controls.map(([name, type, control]) => [name, type, control.value]));
 
   function showInputMode(raw) {
@@ -134,7 +282,7 @@ function setup() {
     selection = workflow;
     pending = undefined;
     requestStatus.textContent = '';
-    for (const item of catalog.querySelectorAll('button')) {
+    for (const item of catalog.querySelectorAll('.workflow-choice')) {
       item.setAttribute('aria-pressed', String(item === button));
     }
     find('workflow-title').textContent = workflow.title;
@@ -252,6 +400,11 @@ function setup() {
 
   async function loadCatalog() {
     const status = find('catalog-status');
+    status.hidden = false;
+    status.textContent = 'Loading workflows…';
+    catalog.replaceChildren();
+    find('details').hidden = true;
+    selection = undefined;
     const headers = { 'x-hitly-workspace-id': workspaceId };
     const canAuthor = workspaceMode && Boolean(studioUrl);
     const labels = {
@@ -291,6 +444,7 @@ function setup() {
         for (const workflow of published) {
           const button = document.createElement('button');
           button.type = 'button';
+          button.className = 'workflow-choice';
           button.textContent = workflow.title;
           button.title = 'Choose workflow to run';
           button.addEventListener('click', () => { if (!starting) select(workflow, button, workflow.inputSchema); });
@@ -303,19 +457,21 @@ function setup() {
           const actions = document.createElement('div');
           actions.className = 'inventory-actions';
           const edit = joinedUrl(studioUrl, 'workflows/' + encodeURIComponent(project));
-          const publication = new URL(edit);
-          publication.searchParams.set('project', project);
-          publication.hash = 'publication';
+          const publication = document.createElement('button');
+          publication.type = 'button';
+          publication.className = 'inventory-publication';
+          publication.textContent = state === 'unpublished' || state === 'pending-removal' ? 'Publish' : 'Publish / Unpublish';
+          publication.addEventListener('click', () => void openAuthor('publication', project));
           const exportUrl = new URL(joinedUrl(studioUrl, 'api/hoverseer/catalog'));
           exportUrl.searchParams.set('export', project);
-          actions.append(action('Edit', edit), action(state === 'unpublished' || state === 'pending-removal' ? 'Publish' : 'Publish / Unpublish', publication.href), action('Export YAML', exportUrl.href));
+          actions.append(action('Edit', edit), publication, action('Export YAML', exportUrl.href));
           item.append(actions);
         }
         catalog.append(item);
       }
       if (groups.size) {
         if (status.textContent === 'Loading workflows…') status.hidden = true;
-        catalog.querySelector('button')?.click();
+        catalog.querySelector('.workflow-choice')?.click();
       } else {
         status.textContent = canAuthor ? 'No workflows yet. Create or import a draft to get started.' : 'No published workflows.';
       }
@@ -456,8 +612,6 @@ function setup() {
       } else if (!explicitHome || !workspaceMode) {
         find('workspace').hidden = false;
         if (studioUrl && workspaceMode) {
-          find('new-workflow-link').href = joinedUrl(studioUrl, 'workflows') + '#new-workflow';
-          find('import-workflow-link').href = joinedUrl(studioUrl, 'workflows') + '#import-yaml';
           find('author-actions').hidden = false;
           find('new-workflow-link').hidden = false;
         }

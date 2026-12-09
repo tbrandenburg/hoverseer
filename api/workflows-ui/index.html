@@ -85,6 +85,7 @@
         <div id="author-create-fields" class="author-fields" hidden>
           <label>Project name<input id="author-project-name" maxlength="60" pattern="[a-z][a-z0-9]*(?:-[a-z0-9]+)*" autocomplete="off" placeholder="my-workflow" required></label>
           <p class="hint">Use lowercase letters, numbers and single hyphens.</p>
+          <label id="author-file-label" hidden>YAML file (optional)<input id="author-yaml-file" type="file" accept=".yaml,.yml,application/yaml,text/yaml"></label>
           <label id="author-yaml-label" hidden>Workflow YAML<textarea id="author-yaml" rows="12" spellcheck="false" placeholder="document:"></textarea></label>
         </div>
         <div id="author-publication-fields" class="author-fields" hidden>

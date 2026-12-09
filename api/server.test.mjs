@@ -105,6 +105,9 @@ test('the workflow UI serves its own assets and exposes catalog revision metadat
   assert.doesNotMatch(page.body, /id="saved-projects"/);
   assert.match(page.body, /id="author-actions"[^>]*hidden/);
   assert.match(page.body, /id="import-workflow-link"/);
+  assert.match(page.body, /<dialog id="author-dialog"/);
+  assert.equal((await app.inject('/v1/workspace/authoring')).statusCode, 401);
+  assert.equal((await app.inject({ url: '/v1/workspace/authoring', headers: auth })).statusCode, 403);
   assert.equal((await app.inject('/v1/workspace/projects')).statusCode, 401);
   assert.equal((await app.inject({ url: '/v1/workspace/projects', headers: auth })).statusCode, 403);
   const script = await app.inject('/workflows/app.mjs');
