@@ -3,7 +3,7 @@ import test from 'node:test';
 import { mkdtemp, mkdir, writeFile, readFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readPublication, changePublication } from './publication.mjs';
+import { readPublication, changePublication, createProject, exportProject } from './publication.mjs';
 
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'hoverseer-publication-'));
@@ -58,4 +58,35 @@ test('a stale catalog cannot be overwritten and no temporary files survive', asy
   await writeFile(join(root, 'catalog.yaml'), 'known: alpha\nextra: saved\n');
   await assert.rejects(changePublication(root, { action: 'unpublish', alias: 'known', etag }), { status: 409 });
   assert.deepEqual((await readPublication(root)).mapping, { known: 'alpha', extra: 'saved' });
+});
+
+test('new and imported drafts round-trip without publication; reject invalid names and overwrite', async t => {
+  const root = await fixture(t);
+  const initial = await readPublication(root);
+  await createProject(root, { project: 'new-flow', yaml: '' });
+  const source = await exportProject(root, 'new-flow');
+  assert.match(source, /workflowType: new-flow/);
+  await createProject(root, { project: 'imported', yaml: source });
+  assert.equal(await exportProject(root, 'imported'), source.trim());
+  assert.deepEqual((await readPublication(root)).mapping, initial.mapping);
+  await assert.rejects(createProject(root, { project: 'new-flow', yaml: '' }), { status: 409 });
+  await assert.rejects(createProject(root, { project: '../other', yaml: '' }), { status: 400 });
+  await assert.rejects(createProject(root, { project: 'broken', yaml: 'document: {}' }), { status: 422 });
+  await symlink(join(root, 'new-flow'), join(root, 'linked'));
+  await assert.rejects(exportProject(root, 'linked'), { status: 400 });
+  await assert.rejects(exportProject(root, '../other'), { status: 400 });
+  await assert.rejects(exportProject(root, 'missing'), { status: 404 });
+});
+
+test('publishing a draft cannot replace a different project using the same workflow name', async t => {
+  const root = await fixture(t);
+  const { etag } = await readPublication(root);
+  await assert.rejects(changePublication(root, { action: 'publish', alias: 'known', project: 'saved', etag }), { status: 409 });
+  assert.deepEqual((await readPublication(root)).mapping, { known: 'alpha' });
+});
+
+test('creation runs the supplied Studio validation before creating any project files', async t => {
+  const root = await fixture(t);
+  await assert.rejects(createProject(root, { project: 'rejected', yaml: '' }, () => { throw Error('Schema rejected'); }), /Schema rejected/);
+  assert.ok(!(await readPublication(root)).projects.includes('rejected'));
 });

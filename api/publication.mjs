@@ -1,7 +1,7 @@
 // Filesystem publication is desired state only. The operator owns activation.
 // The enclosing protected Studio hook supplies live HITLy owner/admin checks.
 import { createHash, randomUUID } from 'node:crypto';
-import { lstat, open, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, open, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
 
@@ -69,6 +69,9 @@ export async function changePublication(root, { action, alias, project, etag } =
       const dir = join(root, project);
       if (!(await lstat(dir)).isDirectory()) throw new PublicationError(400, 'Invalid saved project directory');
       await realFile(join(dir, 'workflow.yaml'));
+      if (Object.hasOwn(current.mapping, alias) && current.mapping[alias] !== project) {
+        throw new PublicationError(409, 'Workflow name is already in use');
+      }
       current.mapping[alias] = project;
     } else {
       if (!Object.hasOwn(current.mapping, alias)) throw new PublicationError(404, 'Alias is not published');
@@ -85,4 +88,35 @@ export async function changePublication(root, { action, alias, project, etag } =
     await lock.close();
     await rm(lockPath, { force: true });
   }
+}
+
+export async function createProject(root, { project, yaml } = {}, validate = () => {}) {
+  if (typeof project !== 'string' || project.length > 60 || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(project) ||
+      typeof yaml !== 'string' || yaml.length > 256000) throw new PublicationError(400, 'Invalid project name or YAML');
+  const source = yaml.trim() || stringify({
+    document: { dsl: '1.0.0', taskQueue: project, workflowType: project, version: '0.1.0', title: project },
+    input: { schema: { format: 'json', document: { type: 'object', required: ['message'], properties: { message: { type: 'string' } } } } },
+    do: [{ [project]: { do: [{ result: { set: { message: '${ $input.message }' } } }] } }],
+  });
+  let definition;
+  try { definition = parse(source); } catch { throw new PublicationError(422, 'Invalid workflow YAML'); }
+  if (typeof definition?.document?.workflowType !== 'string' || !definition.document.workflowType.trim() ||
+      typeof definition.document.taskQueue !== 'string' || !definition.document.taskQueue.trim() || !Array.isArray(definition.do) || !definition.do.length) throw new PublicationError(422, 'Workflow document and tasks are required');
+  validate(definition);
+  const dir = join(root, project);
+  try { await mkdir(dir); } catch (error) {
+    if (error.code === 'EEXIST') throw new PublicationError(409, 'Project already exists');
+    throw error;
+  }
+  try { await writeFile(join(dir, 'workflow.yaml'), source, { flag: 'wx' }); }
+  catch (error) { await rm(dir, { recursive: true, force: true }); throw error; }
+  return { project };
+}
+
+export async function exportProject(root, project) {
+  if (typeof project !== 'string' || !projectPattern.test(project)) throw new PublicationError(400, 'Invalid project name');
+  const dir = join(root, project);
+  try { if (!(await lstat(dir)).isDirectory()) throw new PublicationError(400, 'Invalid saved project directory'); }
+  catch (error) { if (error.code === 'ENOENT') throw new PublicationError(404, 'Saved project not found'); throw error; }
+  return realFile(join(dir, 'workflow.yaml'));
 }

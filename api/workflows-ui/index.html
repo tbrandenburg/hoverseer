@@ -13,7 +13,7 @@
       <a class="brand" id="home-link" href="/workflows">Hoverseer</a>
       <nav aria-label="Workspace links">
         <span id="identity" role="status">Checking your HITLy session…</span>
-        <a id="account-link" target="_blank" rel="noopener" hidden>Account &amp; sign out</a>
+        <a id="account-link" target="_blank" rel="noopener" hidden>Account / Sign out in HITLy</a>
         <a id="studio-link" hidden>Studio</a>
         <a id="temporal-link" hidden>Temporal (admin)</a>
         <a id="openapi-link" href="/openapi.json">OpenAPI</a>
@@ -22,12 +22,12 @@
   </header>
   <main>
     <h1 id="page-title">Workflows</h1>
-    <p id="page-description" class="lede">Select a managed workflow, supply its inputs, and follow its run.</p>
+    <p id="page-description" class="lede">Choose a published workflow to run, or manage your saved drafts if you have author access.</p>
     <section id="workspace-context" class="workspace-context" aria-label="Active workspace" hidden>
       <div><p class="eyebrow">Active workspace</p><p id="workspace-name"></p><p id="execution-context" class="lede"></p></div>
       <div class="workspace-picker"><label for="workspace-picker">Switch workspace</label><select id="workspace-picker" hidden></select><a id="workspace-switch">Manage workspaces in HITLy</a></div>
     </section>
-    <p id="sign-in" class="lede" hidden><a id="login-link" target="_blank" rel="noopener">Sign in with HITLy</a> in the new tab, then <button id="retry-sign-in" type="button" class="secondary">Return to this workspace</button>.</p>
+    <p id="sign-in" class="lede" hidden><a id="login-link" class="secondary" target="_blank" rel="noopener">Sign in with HITLy</a> in the new tab, then <button id="retry-sign-in" type="button" class="secondary">Return to this workspace</button>.</p>
     <p id="workspace-error" class="lede" hidden><a href="/workflows">Open your active workspace</a></p>
     <section id="workspace-home" class="workspace-home" aria-label="Workspace tools" hidden>
       <a id="workflows-card" class="tool-card" hidden><strong>Run workflows</strong><span>Browse and start a workflow</span></a>
@@ -45,15 +45,11 @@
       <p id="deployment-state" class="lede" role="status" hidden></p>
     </section>
     <div id="workspace" class="workspace" hidden>
-      <aside class="catalog" aria-label="Managed workflows">
-        <h2>Managed workflows</h2>
+      <aside class="catalog" aria-label="Workflow inventory">
+        <h2>Workflows</h2>
+        <div id="author-actions" class="inventory-actions" hidden><a id="new-workflow-link" class="secondary" hidden>New workflow</a><a id="import-workflow-link" class="secondary">Import YAML</a></div>
         <p id="catalog-status" role="status">Loading workflows…</p>
         <ul id="catalog"></ul>
-        <section id="saved-projects" hidden aria-label="Saved projects">
-          <h2>Saved projects</h2>
-          <p class="lede" id="projects-status" role="status">Checking saved projects…</p>
-          <ul id="projects-list"></ul>
-        </section>
       </aside>
       <section id="details" class="details" aria-labelledby="workflow-title" hidden>
         <div class="details-header">
@@ -63,7 +59,7 @@
           </div>
           <a class="secondary" id="edit-link">Edit in Studio</a>
         </div>
-        <p class="revision">Loaded catalog revision <code id="revision"></code></p>
+        <p class="revision">Running version <code id="revision"></code></p>
         <p id="deploy-note" class="lede" hidden>Studio saves workflow definitions. An administrator must validate and reload the worker and API before edits are deployed. Finish active runs before reloading.</p>
         <form id="run-form">
           <fieldset>

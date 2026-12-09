@@ -27,3 +27,16 @@ test('saved project inventory uses loaded revisions and ignores symlink projects
     { project: 'missing', state: 'missing' },
   ]);
 });
+
+test('inventory detects pending aliases on a project that already has a running version', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'hoverseer-aliases-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'flow'));
+  await writeFile(join(root, 'flow', 'workflow.yaml'), 'source');
+  const revision = createHash('sha256').update('source').digest('hex');
+  const loaded = [{ project: 'flow', name: 'first', revision }];
+  await writeFile(join(root, 'catalog.yaml'), 'first: flow\nsecond: flow\n');
+  assert.deepEqual(await savedProjects(loaded, root), [{ project: 'flow', state: 'pending' }]);
+  await writeFile(join(root, 'catalog.yaml'), 'second: flow\n');
+  assert.deepEqual(await savedProjects(loaded, root), [{ project: 'flow', state: 'pending-removal' }]);
+});

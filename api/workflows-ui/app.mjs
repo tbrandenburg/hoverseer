@@ -94,7 +94,7 @@ function setup() {
   const requestedRun = runFromPath(window.location.pathname);
   const explicitHome = window.location.pathname === '/' || Boolean(requestedWorkspace && !requestedRun && !window.location.pathname.replace(/\/$/, '').endsWith('/workflows'));
   find('retry-sign-in').addEventListener('click', () => window.location.reload());
-  find('account-link').href = joinedUrl(hitly, 'settings/account');
+  find('account-link').href = joinedUrl(hitly, 'settings/profile');
   find('workspace-switch').href = joinedUrl(hitly, 'inbox');
   const picker = find('workspace-picker');
   picker.addEventListener('change', () => { if (picker.value) window.location.assign(workspacePath(picker.value)); });
@@ -252,59 +252,75 @@ function setup() {
 
   async function loadCatalog() {
     const status = find('catalog-status');
+    const headers = { 'x-hitly-workspace-id': workspaceId };
+    const canAuthor = workspaceMode && Boolean(studioUrl);
+    const labels = {
+      unpublished: 'Draft — not published',
+      pending: 'Pending activation — operator required',
+      'pending-removal': 'Pending removal — still runnable until operator activation',
+      changed: 'Saved changes — operator activation required; runs use the previous version',
+      missing: 'Saved definition missing — runs use the previous version',
+      loaded: 'Published — ready to run',
+    };
     try {
-      const workflows = await getJson('/v1/workspace/workflows', { headers: { 'x-hitly-workspace-id': workspaceId } });
+      const workflows = await getJson('/v1/workspace/workflows', { headers });
+      let projects = [];
+      if (canAuthor) {
+        try { projects = await getJson('/v1/workspace/projects', { headers }); }
+        catch { status.textContent = 'Saved drafts are unavailable. Showing published workflows only.'; }
+      }
+      const groups = new Map(projects.map(project => [project.project, { ...project, workflows: [] }]));
       for (const workflow of workflows) {
+        if (!groups.has(workflow.project)) groups.set(workflow.project, { project: workflow.project, state: 'loaded', workflows: [] });
+        groups.get(workflow.project).workflows.push(workflow);
+      }
+      function action(label, href) {
+        const link = document.createElement('a');
+        link.textContent = label;
+        link.href = href;
+        return link;
+      }
+      for (const { project, state, workflows: published } of groups.values()) {
         const item = document.createElement('li');
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.textContent = workflow.title;
-        const schema = workflow.inputSchema;
-        button.addEventListener('click', () => {
-          if (!starting) select(workflow, button, schema);
-        });
-        item.append(button);
+        item.className = 'inventory-item';
+        if (canAuthor || !published.length) {
+          const name = document.createElement('strong');
+          name.textContent = project;
+          item.append(name);
+        }
+        for (const workflow of published) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = workflow.title;
+          button.title = 'Choose workflow to run';
+          button.addEventListener('click', () => { if (!starting) select(workflow, button, workflow.inputSchema); });
+          item.append(button);
+        }
+        const detail = document.createElement('span');
+        detail.textContent = workspaceMode ? (state === 'pending' && published.length ? 'Pending activation — existing versions remain runnable' : labels[state]) : 'Shared workflow';
+        item.append(detail);
+        if (canAuthor && state !== 'missing') {
+          const actions = document.createElement('div');
+          actions.className = 'inventory-actions';
+          const edit = joinedUrl(studioUrl, 'workflows/' + encodeURIComponent(project));
+          const publication = new URL(edit);
+          publication.searchParams.set('project', project);
+          publication.hash = 'publication';
+          const exportUrl = new URL(joinedUrl(studioUrl, 'api/hoverseer/catalog'));
+          exportUrl.searchParams.set('export', project);
+          actions.append(action('Edit', edit), action(state === 'unpublished' || state === 'pending-removal' ? 'Publish' : 'Publish / Unpublish', publication.href), action('Export YAML', exportUrl.href));
+          item.append(actions);
+        }
         catalog.append(item);
       }
-      if (catalog.firstElementChild) {
-        status.hidden = true;
-        catalog.firstElementChild.firstElementChild.click();
+      if (groups.size) {
+        if (status.textContent === 'Loading workflows…') status.hidden = true;
+        catalog.querySelector('button')?.click();
       } else {
-        status.textContent = 'No managed workflows.';
+        status.textContent = canAuthor ? 'No workflows yet. Create or import a draft to get started.' : 'No published workflows.';
       }
     } catch (error) {
       status.textContent = error.message;
-    }
-  }
-
-  async function loadSavedProjects() {
-    find('saved-projects').hidden = false;
-    const status = find('projects-status');
-    try {
-      const projects = await getJson('/v1/workspace/projects', { headers: { 'x-hitly-workspace-id': workspaceId } });
-      const labels = {
-        unpublished: 'Not in runnable catalog',
-        pending: 'Publication staged — operator activation required',
-        'pending-removal': 'Unpublication staged — operator activation required',
-        changed: 'Saved changes — reload required',
-        missing: 'Saved definition missing',
-        loaded: 'Loaded in API catalog',
-      };
-      for (const { project, state } of projects) {
-        const item = document.createElement('li');
-        const name = document.createElement('a');
-        name.href = joinedUrl(studioUrl, 'workflows/' + encodeURIComponent(project));
-        name.textContent = project;
-        const detail = document.createElement('span');
-        detail.textContent = labels[state];
-        item.append(name, detail);
-        find('projects-list').append(item);
-      }
-      status.textContent = projects.length
-        ? 'Publish or unpublish projects in protected Studio. An operator must validate and activate the saved changes.'
-        : 'No saved projects. Create or import a workflow in Studio.';
-    } catch {
-      status.textContent = 'Saved projects are unavailable.';
     }
   }
 
@@ -408,11 +424,15 @@ function setup() {
       executionNamespace = identity.executionNamespace ?? namespace;
       find('execution-context').textContent = identity.workspaceExecution
         ? 'Runs are private to the person who starts them.'
-        : 'Workflow resources are still shared.';
+        : 'Shared / legacy mode: workflow resources are shared. Workspace publication and private authoring are not available here.';
       if (identity.workspaceExecution) studioUrl = identity.studioUrl;
       if (identity.workspaceExecution && !studioUrl) find('execution-context').textContent += ' Workspace administrators manage workflow definitions.';
       find('studio-link').hidden = !studioUrl;
       if (studioUrl) {
+        if (workspaceMode) {
+          find('workflows-card').querySelector('strong').textContent = 'Manage workflows';
+          find('workflows-card').querySelector('span').textContent = 'Create, import, edit, publish or run workflows';
+        }
         find('studio-link').href = studioUrl;
         find('studio-card').href = studioUrl;
         find('studio-card').hidden = false;
@@ -435,8 +455,13 @@ function setup() {
         void poll({ statusUrl: '/v1/runs/' + requestedRun }, activeRun.signal);
       } else if (!explicitHome || !workspaceMode) {
         find('workspace').hidden = false;
+        if (studioUrl && workspaceMode) {
+          find('new-workflow-link').href = joinedUrl(studioUrl, 'workflows') + '#new-workflow';
+          find('import-workflow-link').href = joinedUrl(studioUrl, 'workflows') + '#import-yaml';
+          find('author-actions').hidden = false;
+          find('new-workflow-link').hidden = false;
+        }
         await loadCatalog();
-        if (studioUrl && ['owner', 'admin'].includes(identity.workspace.role)) void loadSavedProjects();
       }
     } catch (error) {
       anonymous = error.status === 401;

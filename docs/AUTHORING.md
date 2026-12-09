@@ -4,14 +4,16 @@ Create or import workflows, add human approvals and shell steps, and add worker 
 
 ## Add or edit a workflow
 
-Create a project in Studio or import an existing Zigflow YAML file. Import validates the file and creates a new Studio project. Use Studio to update an existing project.
+In a managed workspace, open **Manage workflows** from the signed-in Hoverseer workspace dashboard. Owners and administrators can choose **New workflow** to create a runnable starter draft, or **Import YAML** to paste an existing definition. Studio validates imported definitions and opens the editor. Save changes there, and use **Export YAML** in the inventory to download the saved definition. Exporting a draft does not publish it.
 
 ```bash
 ./hoverseer docker import my-workflow path/to/workflow.yaml
 ./hoverseer docker reload
 ```
 
-In Hoverseer's Run workflows page, owners and administrators can see saved projects separately from the runnable catalog. A saved project that is not in the loaded catalog cannot be started from this page. The deployment maintainer must add its mapping to the applicable catalog and reload. The bundled shell example is intentionally not exposed for ordinary runs. Members see only the loaded runnable catalog.
+The workflow inventory combines drafts and published versions. **Publish** stages a saved workflow for operator activation; **Unpublish** stages removal while preserving the draft. Until the operator validates and activates the workspace with `./hoverseer docker reload <namespace>`, a new draft cannot run and existing published versions remain runnable. The bundled shell example begins as a draft. Members see only runnable workflows and have no author actions. The operator owns activation; browser authors never receive reload privileges.
+
+The shared/legacy deployment does not offer managed workspace publication or private authoring. Use the existing operator import and reload commands in that mode. The shared Homepage remains a launchpad; the Hoverseer workspace dashboard shows the live HITLy user separately from the selected workspace. Sign in or sign out through HITLy's native UI.
 
 Use the same commands with `kubernetes` on that backend. Reload registers the saved definitions with Zigflow. Let active runs finish before reloading a changed definition, since a new definition can change how Temporal replays those runs. The seed step preserves existing Studio edits across restarts.
 
