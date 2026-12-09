@@ -299,7 +299,7 @@ function setup() {
     find('recent-runs').hidden = false;
     try {
       const runs = await getJson('/v1/workspace/runs', { headers: { 'x-hitly-workspace-id': workspaceId } });
-      find('recent-status').textContent = runs.length ? 'Latest executions in this workspace.' : 'No indexed runs yet. Start a workflow to see it here.';
+      find('recent-status').textContent = runs.length ? 'Latest executions in this workspace.' : 'No indexed runs yet. Choose Run workflows to start an execution.';
       for (const run of runs) {
         const item = document.createElement('li');
         const link = document.createElement('a');
@@ -339,6 +339,7 @@ function setup() {
       const identity = await getJson('/v1/me', requestedWorkspace ? { headers: { 'x-hitly-workspace-id': requestedWorkspace } } : undefined);
       if (identity.kind !== 'user') throw new Error('Sign in with a HITLy user account.');
       find('identity').textContent = `Signed in as ${identity.name}`;
+      find('account-link').hidden = false;
       if (!identity.workspace) throw new Error('No authorized workspace.');
       if (requestedWorkspace && identity.workspace.id !== requestedWorkspace) throw new Error('Workspace access denied.');
       currentIdentity = identity;
@@ -351,6 +352,7 @@ function setup() {
         const home = workspacePath(workspaceId);
         find('home-link').href = home;
         find('workflows-card').href = workspacePath(workspaceId, true);
+        find('runs-card').href = home + '#recent-runs';
         const inbox = new URL(joinedUrl(hitly, 'inbox'));
         inbox.searchParams.set('workspaceId', workspaceId);
         find('approvals-card').href = inbox.href;
@@ -371,6 +373,10 @@ function setup() {
         find('execution-context').textContent = 'Workflow execution is not configured yet. Ask your deployment administrator to provision this workspace.';
         return;
       }
+      if (workspaceMode) {
+        find('workflows-card').hidden = false;
+        find('runs-card').hidden = false;
+      }
       executionNamespace = identity.executionNamespace ?? namespace;
       find('execution-context').textContent = identity.workspaceExecution
         ? 'Runs are private to the person who starts them.'
@@ -382,6 +388,7 @@ function setup() {
         find('studio-link').href = studioUrl;
         find('studio-card').href = studioUrl;
         find('studio-card').hidden = false;
+        find('workspace-admin').hidden = !workspaceMode;
       }
       if (workspaceMode) find('workspace-home').hidden = false;
       if (explicitHome && workspaceMode) {
@@ -401,8 +408,9 @@ function setup() {
         await loadCatalog();
       }
     } catch (error) {
-      find('identity').textContent = error.message;
       anonymous = error.status === 401;
+      find('identity').textContent = anonymous ? 'Sign in required' : error.message;
+      find('account-link').hidden = true;
       find('sign-in').hidden = !anonymous;
       find('workspace-error').hidden = error.status === 401;
       if (error.status === 403) {

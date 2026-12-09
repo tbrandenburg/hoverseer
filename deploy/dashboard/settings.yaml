@@ -5,9 +5,12 @@ headerStyle: clean
 statusStyle: dot
 hideVersion: true
 layout:
-  Author and review:
+  Work:
     style: row
-    columns: 2
-  Operate:
+    columns: 3
+  Design:
     style: row
-    columns: 4
+    columns: 1
+  Administration and integration:
+    style: row
+    columns: 1

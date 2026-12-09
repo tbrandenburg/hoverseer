@@ -97,13 +97,16 @@ export async function buildServer({
     },
   }, async () => app.swagger());
 
-  app.get('/v1/me', { onRequest: fastifyAuth(membership, { allowCookie: true }), schema: { hide: true } }, async request => ({
-    ...request.principal,
-    executionNamespace: runs.namespace(request.principal),
-    workspaceExecution: workspaceExecutions !== null,
-    studioUrl: request.principal.kind === 'user' && ['owner', 'admin'].includes(request.principal.workspace.role) && workspaceExecutions !== null
-      ? studioUrls.get(runs.namespace(request.principal)) ?? null : null,
-  }));
+  app.get('/v1/me', { onRequest: fastifyAuth(membership, { allowCookie: true }), schema: { hide: true } }, async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return {
+      ...request.principal,
+      executionNamespace: runs.namespace(request.principal),
+      workspaceExecution: workspaceExecutions !== null,
+      studioUrl: request.principal.kind === 'user' && ['owner', 'admin'].includes(request.principal.workspace.role) && workspaceExecutions !== null
+        ? studioUrls.get(runs.namespace(request.principal)) ?? null : null,
+    };
+  });
 
   const discoverWorkspaces = listWorkspaces(identity, { sessionUrl, hitlyOrigin: ui?.hitlyUrl });
   app.get('/v1/workspaces', { schema: { hide: true } }, async (request, reply) => {

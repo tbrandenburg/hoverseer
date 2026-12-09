@@ -165,6 +165,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
       const links = page.locator('a[href="' + target + '"], a[href="' + target + '/"]');
       await links.first().waitFor({ state: 'attached', timeout: 30_000 });
     }
+    assert.equal(await page.locator('a[href*="localhost:8084"]').count(), 0);
   } finally {
     await page.screenshot({ path: artifacts + '/screenshots/homepage.png', fullPage: true });
     console.log('Homepage title:', await page.title());
@@ -634,7 +635,8 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.equal(await finalHome.locator('a[href*=":8233"]').count(), 0);
   assert.equal(await finalHome.locator('a[href*=":3000"]').count(), 0);
   await finalHome.screenshot({ path: artifacts + '/screenshots/homepage-multiuser.png', fullPage: true });
-  await finalHome.locator('a[href*="8081/workflows"]').first().waitFor();
+  await finalHome.locator('a[href="' + api + '/"], a[href="' + api + '"]').first().waitFor();
+  assert.equal(await finalHome.locator('a[href*="localhost:8084"]').count(), 0);
   await capture(finalHome, 'operator/01-shared-homepage', '01. The shared infrastructure launchpad, with raw Temporal and legacy Studio ports hidden.');
   await finalHome.close();
   assert.equal(await fetch('http://localhost:8233/', { signal: AbortSignal.timeout(3000) }).then(() => true).catch(() => false), false);
@@ -706,6 +708,9 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await tourPage.locator('#workspace-home').waitFor();
   await tourPage.locator('#workspace-picker').waitFor();
   await tourPage.locator('#recent-list li').first().waitFor();
+  assert.equal(await tourPage.locator('header #identity').innerText(), 'Signed in as ' + alice.identity.name);
+  assert.deepEqual(await tourPage.locator('#workspace-home a:visible strong').allTextContents(), ['Run workflows', 'Review approvals', 'My runs']);
+  await tourPage.locator('#studio-card').waitFor();
   await capture(tourPage, 'user/03-personal-workspace', '03. Personal workspace home, with tools and the authorized workspace picker.');
   await tourPage.locator('#workspace-picker').selectOption(teamId);
   await tourPage.waitForURL(api + '/w/' + teamId);
@@ -1038,6 +1043,8 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await bobSessionPage.getByRole('link', { name: 'Sign in with HITLy' }).waitFor();
   assert.equal(await bobSessionPage.locator('#workspace-home').isVisible(), false);
   assert.equal(await bobSessionPage.locator('#recent-runs').isVisible(), false);
+  assert.equal(await bobSessionPage.locator('header #identity').innerText(), 'Sign in required');
+  assert.equal(await bobSessionPage.locator('#account-link').isVisible(), false);
   assert.equal(bobSessionPage.url(), bobHome);
 
   console.log('Checking live Infisical credentials for personal and team workspaces');
