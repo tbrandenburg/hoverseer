@@ -27,7 +27,7 @@ async function desired(root) {
   try { mapping = parse(source); } catch { throw new PublicationError(422, 'Invalid saved catalog YAML'); }
   if (!mapping || typeof mapping !== 'object' || Array.isArray(mapping) ||
       Object.entries(mapping).some(([alias, project]) =>
-        !aliasPattern.test(alias) || alias.length > 80 || typeof project !== 'string' || !projectPattern.test(project))) {
+        !aliasPattern.test(alias) || typeof project !== 'string' || !projectPattern.test(project))) {
     throw new PublicationError(422, 'Invalid saved catalog mapping');
   }
   return { mapping, etag: createHash('sha256').update(source).digest('hex') };
@@ -48,7 +48,7 @@ export async function readPublication(root) {
 }
 
 export async function changePublication(root, { action, alias, project, etag } = {}) {
-  if (!['publish', 'unpublish'].includes(action) || !aliasPattern.test(alias ?? '') || alias.length > 80 ||
+  if (!['publish', 'unpublish'].includes(action) || !aliasPattern.test(alias ?? '') ||
       typeof etag !== 'string' || !/^[0-9a-f]{64}$/.test(etag) ||
       (action === 'publish' && (typeof project !== 'string' || !projectPattern.test(project)))) {
     throw new PublicationError(400, 'Invalid publication request');
