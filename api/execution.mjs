@@ -22,12 +22,13 @@ export function parseWorkspaceNamespaces(source, defaultNamespace = 'default') {
   return mapping;
 }
 
-export async function loadWorkspaceExecutions(mapping, { root, createClient, historyNamespaces = new Set() }) {
+export async function loadWorkspaceExecutions(mapping, { root, deployedRoot, createClient, historyNamespaces = new Set() }) {
   if (mapping === null) return null;
   const entries = new Map();
   for (const [id, namespace] of mapping) {
     const directory = join(root, namespace);
-    const workflows = await loadCatalog(join(directory, 'catalog.yaml'), directory);
+    const active = join(deployedRoot, namespace, 'current');
+    const workflows = await loadCatalog(join(active, 'catalog.yaml'), active);
     entries.set(id, { namespace, directory, runs: createRuns(createClient(namespace), { history: historyNamespaces.has(namespace) }), catalog: workflows });
   }
   return entries;
