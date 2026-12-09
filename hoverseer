@@ -250,6 +250,23 @@ generated_workspace_check() {
 
 # Only the operator CLI can write the deployed snapshot volume. Live API and
 # workers mount it read-only; protected Studio mounts the separate draft tree.
+
+snapshot_lock() {
+  local ns=$1
+  mkdir -p -m 755 workspace-deployed "workspace-deployed/$ns"
+  if [[ -L workspace-deployed || ! -d workspace-deployed ||
+        -L workspace-deployed/$ns || ! -d workspace-deployed/$ns ]]; then
+    printf '%s\n' 'Invalid deployed snapshot directory.' >&2
+    return 2
+  fi
+  snapshot_lock_path="workspace-deployed/$ns/.operator-lock"
+  if ! mkdir "$snapshot_lock_path"; then
+    printf 'Workspace %s already has an operator activation (or a stale lock).\n' "$ns" >&2
+    return 2
+  fi
+  trap 'rmdir -- "$snapshot_lock_path"' EXIT
+}
+
 snapshot_run() {
   local ns=$1 action=$2
   shift 2
@@ -369,6 +386,7 @@ case "$backend:$action" in
     target=$4
     if [[ -f .workspaces/ids.json ]]; then target=$suffix; else target=workspace-$suffix; fi
     docker_compose build api studio
+    snapshot_lock "$target"
     snapshot_init "$target"
     ;;
   docker:workspace)
@@ -453,6 +471,7 @@ case "$backend:$action" in
       suffix=$(workspace_suffix "$3")
       local_target=$3
       if [[ -f .workspaces/ids.json ]]; then local_target=$suffix; fi
+      snapshot_lock "$local_target"
       docker_compose exec -T api node main.mjs --check-catalog "$local_target" --require-idle
       digest=$(snapshot_run "$local_target" prepare | tail -n 1)
       snapshot_validate "$local_target" "$digest"
