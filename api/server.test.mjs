@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { WorkflowExecutionAlreadyStartedError } from '@temporalio/client';
 import { buildServer } from './server.mjs';
@@ -170,4 +171,52 @@ test('session revalidation preserves only the same user, workspace and permissio
   assert.equal(sameSessionContext(identity, { ...identity, workspace: { ...identity.workspace, id: 'other' } }), false);
   assert.equal(sameSessionContext(identity, { ...identity, executionNamespace: null }), false);
   assert.equal(sameSessionContext(identity, null), false);
+});
+
+test('dashboard authoring forwards only the authorized workspace catalog route', async t => {
+  const calls = [];
+  let role = 'owner';
+  const upstream = createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    res.setHeader('content-type', 'application/json');
+    if (url.pathname === '/api/auth/get-session') {
+      res.end(JSON.stringify({ user: { id: 'alice', name: 'Alice' }, session: { userId: 'alice' } }));
+    } else if (url.pathname === '/api/v1/workspace') {
+      res.end(JSON.stringify({ id: 'alice', name: 'Personal', role }));
+    } else if (url.pathname === '/api/hoverseer/catalog') {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      calls.push({ url: req.url, method: req.method, cookie: req.headers.cookie, origin: req.headers.origin, body });
+      if (body && JSON.parse(body).project === 'existing') res.statusCode = 409;
+      res.end(JSON.stringify(body ? { message: 'Studio response' } : { mapping: {}, projects: [], etag: 'etag' }));
+    } else {
+      res.statusCode = 404;
+      res.end('{}');
+    }
+  });
+  await new Promise(resolve => upstream.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => upstream.close(resolve)));
+  const target = 'http://127.0.0.1:' + upstream.address().port;
+  const studio = 'http://localhost:3002';
+  const origin = 'http://localhost:8081';
+  const app = await buildServer({
+    client: {}, storageDir, catalogFile: defaultCatalog, token: 'test-token', sessionUrl: target,
+    workspaceExecutions: new Map([['alice', { namespace: 'workspace-a', catalog: [] }]]),
+    workspaceStudioUrls: { 'workspace-a': studio }, workspaceStudioInternalUrls: { 'workspace-a': target },
+    publicOrigin: origin,
+  });
+  t.after(() => app.close());
+  const url = '/v1/workspace/authoring';
+  const headers = { cookie: 'other=ignore; better-auth.session_token=synthetic', 'x-hitly-workspace-id': 'alice' };
+  const payload = { action: 'create', project: 'existing', yaml: '' };
+  assert.equal((await app.inject({ url, headers })).statusCode, 200);
+  assert.deepEqual(calls[0], { url: '/api/hoverseer/catalog', method: 'GET', cookie: 'better-auth.session_token=synthetic', origin: studio, body: '' });
+  assert.equal((await app.inject({ method: 'POST', url, headers: { ...headers, origin }, payload })).statusCode, 409);
+  assert.deepEqual(JSON.parse(calls[1].body), payload);
+  assert.equal((await app.inject({ method: 'POST', url, headers: { ...headers, origin: studio }, payload })).statusCode, 403);
+  assert.equal((await app.inject({ url, headers: { ...headers, 'x-hitly-workspace-id': 'bob' } })).statusCode, 403);
+  assert.equal((await app.inject({ url, headers: auth })).statusCode, 403);
+  role = 'member';
+  assert.equal((await app.inject({ url, headers })).statusCode, 403);
+  assert.equal(calls.length, 2);
 });

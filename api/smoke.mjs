@@ -1058,7 +1058,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await page.reload({ waitUntil: 'networkidle' });
   assert.equal(await page.getByRole('textbox', { name: 'Title', exact: true }).inputValue(), 'Alice protected edit');
   await page.getByText('Workspace: ' + alice.identity.workspace.name, { exact: true }).waitFor();
-  assert.equal(await page.getByRole('link', { name: 'Back to Hoverseer' }).getAttribute('href'), aliceHome);
+  assert.equal(await page.getByRole('link', { name: 'Back to Hoverseer' }).getAttribute('href'), aliceHome + '/workflows');
   await page.screenshot({ path: artifacts + '/screenshots/protected-studio.png', fullPage: true });
   await capture(page, 'workspace-admin/02-studio-save', '02. Workspace owner edits and saves a workflow in protected Studio.');
   const studioNodes = await context.newPage();
@@ -1203,6 +1203,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await publicationPage.getByLabel('Workflow name').fill('alice-shell');
   await publicationPage.getByRole('button', { name: 'Stage publication' }).click();
   await publicationPage.getByRole('status').filter({ hasText: 'Saved catalog updated' }).waitFor();
+  await publicationPage.locator('#catalog li').filter({ hasText: 'shell-example' }).filter({ hasText: 'Pending activation' }).waitFor();
   await capture(publicationPage, 'workspace-admin/11-shell-publication-staged', '11. Alice stages a private published alias in the dashboard dialog, pending operator activation.');
   await publicationPage.close();
   assert.equal((await context.request.post(alicePublicationUrl, {

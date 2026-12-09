@@ -4,14 +4,14 @@ Create or import workflows, add human approvals and shell steps, and add worker 
 
 ## Add or edit a workflow
 
-In a managed workspace, open **Manage workflows** from the signed-in Hoverseer workspace dashboard. Owners and administrators can choose **New workflow** to create a runnable starter draft, or **Import YAML** to paste an existing definition. Studio validates imported definitions and opens the editor. Save changes there, and use **Export YAML** in the inventory to download the saved definition. Exporting a draft does not publish it.
+In a managed workspace, open **Manage workflows** from the signed-in Hoverseer workspace dashboard. Owners and administrators can choose **New workflow** to create a starter draft, or **Import YAML** to paste or select a YAML file. Both open a dialog within the Hoverseer inventory. Studio validates the definition and the successful action opens its graphical editor directly. Validation errors stay in the dialog so the author can correct the input. Save changes there, then choose **Back to Hoverseer** to return to the same workspace inventory. Choose **Edit** to reopen the saved workflow or **Export YAML** to download the definition. Exporting a draft does not publish it.
 
 ```bash
 ./hoverseer docker import my-workflow path/to/workflow.yaml
 ./hoverseer docker reload
 ```
 
-The workflow inventory combines drafts and published versions. **Publish** stages a saved workflow for operator activation; **Unpublish** stages removal while preserving the draft. Until the operator validates and activates the workspace with `./hoverseer docker reload <namespace>`, a new draft cannot run and existing published versions remain runnable. The bundled shell example begins as a draft. Members see only runnable workflows and have no author actions. The operator owns activation; browser authors never receive reload privileges.
+The workflow inventory combines drafts and published versions. **Publish** opens a dashboard dialog for staging a saved workflow under a runnable name; **Stage unpublish** in that dialog stages removal while preserving the draft. Until the operator validates and activates the workspace with `./hoverseer docker reload <namespace>`, a new draft cannot run and existing published versions remain runnable. The bundled shell example begins as a draft. Members see only runnable workflows and have no author actions. The operator owns activation; browser authors never receive reload privileges.
 
 The shared/legacy deployment does not offer managed workspace publication or private authoring. Use the existing operator import and reload commands in that mode. The shared Homepage remains a launchpad; the Hoverseer workspace dashboard shows the live HITLy user separately from the selected workspace. Sign in or sign out through HITLy's native UI.
 

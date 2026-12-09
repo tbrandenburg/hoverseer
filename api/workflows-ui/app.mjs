@@ -209,7 +209,8 @@ function setup() {
         authorMessage.textContent = error.message;
       } finally {
         authorPending(false);
-        authorAlias.focus();
+        if (authorState) authorAlias.focus();
+        else find('author-cancel').focus();
       }
     } else authorName.focus();
   }
@@ -246,7 +247,9 @@ function setup() {
   find('import-workflow-link').addEventListener('click', () => void openAuthor('import'));
   find('author-cancel').addEventListener('click', () => { if (!authorBusy) authorDialog.close(); });
   authorDialog.addEventListener('cancel', event => { if (authorBusy) event.preventDefault(); });
-  authorDialog.addEventListener('close', () => { authorForm.reset(); authorMessage.textContent = ''; });
+  authorDialog.addEventListener('close', () => {
+    if (!authorDialog.open) { authorForm.reset(); authorMessage.textContent = ''; }
+  });
   authorFile.addEventListener('change', async () => {
     const file = authorFile.files[0];
     if (!file) return;
