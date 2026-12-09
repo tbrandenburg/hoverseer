@@ -284,6 +284,8 @@ function setup() {
       const projects = await getJson('/v1/workspace/projects', { headers: { 'x-hitly-workspace-id': workspaceId } });
       const labels = {
         unpublished: 'Not in runnable catalog',
+        pending: 'Publication staged — operator activation required',
+        'pending-removal': 'Unpublication staged — operator activation required',
         changed: 'Saved changes — reload required',
         missing: 'Saved definition missing',
         loaded: 'Loaded in API catalog',
@@ -299,7 +301,7 @@ function setup() {
         find('projects-list').append(item);
       }
       status.textContent = projects.length
-        ? 'Saving in Studio does not publish a workflow. Ask the deployment administrator to update the catalog and reload.'
+        ? 'Publish or unpublish projects in protected Studio. An operator must validate and activate the saved changes.'
         : 'No saved projects. Create or import a workflow in Studio.';
     } catch {
       status.textContent = 'Saved projects are unavailable.';
