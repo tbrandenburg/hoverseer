@@ -1083,6 +1083,39 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.equal(independentSave.status(), 200);
   const priorCatalog = await json(api + '/v1/workspace/workflows', { headers: alice.headers });
   assert.equal(priorCatalog.find(item => item.name === 'refund-review').inputSchema.properties.extra, undefined);
+  // Real author publication updates only the desired catalog. The API and
+  // worker still see their old, immutable deployed snapshot.
+  const ownerCatalog = await (await context.request.get(alicePublicationUrl)).json();
+  const stagedPublish = await context.request.post(alicePublicationUrl, {
+    headers: { origin: studioA },
+    data: { action: 'publish', alias: 'alice-shell', project: 'shell-example', etag: ownerCatalog.etag },
+  });
+  assert.equal(stagedPublish.status(), 200);
+  assert.equal((await context.request.post(alicePublicationUrl, {
+    headers: { origin: studioA },
+    data: { action: 'publish', alias: 'stale-author', project: 'shell-example', etag: ownerCatalog.etag },
+  })).status(), 409, 'Concurrent stale author edit refused');
+  assert.ok(!(await json(api + '/v1/workspace/workflows', { headers: alice.headers })).some(i => i.name === 'alice-shell'));
+  assert.ok(!(await json(api + '/v1/workspace/workflows', { headers: bobPrivate })).some(i => i.name === 'alice-shell'));
+  assert.equal((await fetch(api + '/v1/workspace/workflows/alice-shell/runs', post({ message: 'denied' }, bobPrivate))).status, 404);
+  const stagedProjects = await json(api + '/v1/workspace/projects', { headers: alice.headers });
+  assert.equal(stagedProjects.find(p => p.project === 'shell-example').state, 'pending');
+
+  // Bob independently stages an alias and a schema change; reloading the
+  // shared API for Alice must never deploy Bob's saved changes.
+  const bobPublication = await (await bobContext.request.get(studioB + '/api/hoverseer/catalog')).json();
+  assert.equal((await bobContext.request.post(studioB + '/api/hoverseer/catalog', {
+    headers: { origin: studioB },
+    data: { action: 'publish', alias: 'bob-staged', project: 'shell-example', etag: bobPublication.etag },
+  })).status(), 200);
+  await compose(...overlay, 'restart', 'api');
+  await eventually('API restart preserves pending workspace aliases and schemas', async () => {
+    const response = await fetch(api + '/v1/workspace/workflows', { headers: alice.headers });
+    return response.ok && !(await response.json()).some(i => i.name === 'alice-shell');
+  });
+  const bobAfterRestart = await json(api + '/v1/workspace/workflows', { headers: bobPrivate });
+  assert.ok(!bobAfterRestart.some(i => i.name === 'bob-staged'));
+  assert.equal(bobAfterRestart.find(i => i.name === 'refund-review').inputSchema.properties.extra, undefined);
   await complete('Bob unaffected by pending deployment', await mappedStart(bobPrivate), 'approved-workspace-b', bobPrivate);
   await exec('./hoverseer', ['docker', 'reload', 'workspace-a'], { timeout: 180_000 });
   await eventually('workspace catalog reloaded from edited YAML', async () => {
