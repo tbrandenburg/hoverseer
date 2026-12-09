@@ -297,41 +297,63 @@ For new managed deployments, run `./hoverseer init --workspace` and `./hoverseer
 
 ## Tour
 
-For the workspace-based experience, see the [user journeys above](#user-journeys). The screenshots below show the original single-environment article-review walkthrough.
+Explore the current managed workspace experience using actual screenshots from [Checks #116](https://github.com/tbrandenburg/hoverseer/actions/runs/48381531455). The first six steps follow the creation and execution of a new workflow; the final two demonstrate the separate built-in article-review workflow with human approval. All accounts and inputs are synthetic.
 
-### 1. Start at the dashboard
+### 1. Sign in and choose a workspace
 
-The dashboard at `localhost:8082` links to every tool and shows whether each service is reachable.
+Open [Hoverseer](http://localhost:8081/), sign in with HITLy and choose a provisioned workspace. The workspace home shows your signed-in identity, tools and your own recent runs.
 
-![The Hoverseer dashboard with tiles for Workflow Studio, Approval inbox, Workflows, Temporal Web, Workflow API and Credentials](docs/images/dashboard.png)
+![Signed-in workspace home](docs/images/journeys/user/03-personal-workspace.png)
 
-### 2. Run a workflow
+### 2. Browse workflows
 
-Open **Workflows**, pick **Article review**, fill in the form that is generated from the workflow's input schema, after signing in to HITLy using the same browser and hostname. **Run workflow** starts the run. The screenshot below shows the page after the run finished. It lists the managed workflows, offers an **Edit in Studio** link, and links to the run in Temporal.
+Choose **Manage workflows** as a workspace owner or administrator. Saved drafts and published workflows appear in one inventory. Ordinary members can run published workflows but cannot author them.
 
-![The Hoverseer Workflows page showing a completed article review run with the output ready_to_publish](docs/images/workflows-result.png)
+![Unified workflow inventory](docs/images/journeys/workspace-admin/04-initial-inventory.png)
 
-### 3. Review the request
+### 3. Create a workflow
 
-The run stops at its approval step and a request appears in the inbox.
+Select **New workflow**, enter a project name, and choose **Create & edit**. The creation dialog stays in the dashboard. Alternatively, **Import YAML** accepts a file or pasted workflow definition.
 
-![The HITLy inbox with one pending item named Review article draft](docs/images/inbox.png)
+![Create a workflow in the dashboard](docs/images/journeys/workspace-admin/05-new-workflow.png)
 
-Opening it shows the context and the details the workflow sent. The reviewer chooses **Accept** or **Reject**. A rejection needs a reason.
+### 4. Edit and save
 
-![The HITLy review page for the article draft with Accept and Reject buttons](docs/images/review.png)
+The graphical editor opens directly in the protected Studio instance. Edit the workflow and save its standard Zigflow YAML. **Back to Hoverseer** returns to the same workflow inventory, where the draft can be reopened or exported.
 
-### 4. Follow the result
+![Edit and save the new workflow](docs/images/journeys/workspace-admin/06-edit-new-draft.png)
 
-After the decision, the Workflows page shows `COMPLETED` and the output (`ready_to_publish` for an accepted draft, `changes_requested` for a rejected one). Temporal Web keeps the whole history, including the wait for the `hitly.decision` signal.
+![Saved workflow in the inventory](docs/images/journeys/workspace-admin/07-export-draft.png)
 
-![The Temporal Web timeline of the completed run, with the approval wait and the decision signal](docs/images/temporal.png)
+### 5. Publish and activate
 
-### 5. Change the workflow
+Choose **Publish**, review the runnable name and stage publication. A workspace owner can save and stage changes, but cannot activate them from the browser. The deployment administrator validates and activates the workspace using the host CLI after active runs finish.
 
-Open the same workflow in Studio to see its steps and edit them. Studio saves Zigflow YAML to the shared workflow volume. After active runs finish, an administrator runs `./hoverseer docker reload` (single environment) or `./hoverseer docker reload workspace-a` (workspace mode). The CLI validates the catalogs, checks for active workspace executions, and validates YAML before restarting the selected worker and API. For generated workspaces, use `./hoverseer docker workspace list`, `workspace status WORKSPACE_ID` and `workspace check WORKSPACE_ID` for read-only operator diagnostics.
+![Stage publication in the dashboard](docs/images/journeys/workspace-admin/22-publication-dialog.png)
 
-![Zigflow Studio showing the article review workflow as four connected steps](docs/images/studio.png)
+![Draft awaiting operator activation](docs/images/journeys/workspace-admin/10-pending-activation.png)
+
+### 6. Run the new workflow
+
+Once activated, the workflow appears as ready to run. Supply its input, select **Run workflow**, and inspect the completed result. This starter workflow echoes the supplied message without a human approval.
+
+![Run the newly created workflow](docs/images/journeys/workspace-admin/12-ready-run-input.png)
+
+![Completed newly authored workflow](docs/images/journeys/workspace-admin/13-completed-authored-run.png)
+
+### 7. Review a human approval
+
+For a workflow that needs a person, try the separate built-in **Article review** example. Start it with a headline and draft. Temporal waits while an authorized reviewer opens the request in the HITLy inbox and accepts or rejects it.
+
+![Review an article in HITLy](docs/images/journeys/user/08-review-request.png)
+
+### 8. Inspect the result
+
+The review decision resumes the same durable execution. The completed article-review run shows its result, and **Open run page** provides a workspace-scoped bookmark for the initiating user.
+
+![Completed article-review workflow](docs/images/journeys/user/10-completed-run.png)
+
+For more screenshots, including YAML import/export, unpublishing, workspace isolation and error handling, see the [expanded user journeys](#user-journeys). The [historical single-environment tour](docs/LEGACY-TOUR.md) is available separately.
 
 ## How it works
 
@@ -394,8 +416,9 @@ For the multiuser topology and trust boundaries, see [Architecture](docs/ARCHITE
 | [Deployment](docs/DEPLOYMENT.md) | Docker Compose, Kubernetes, the inbox connection, Infisical and upgrades |
 | [Running workflows](docs/WORKFLOWS.md) | The Workflows page, the CLI and the refund example |
 | [Workflow API](docs/API.md) | The managed catalog, REST, OpenAPI, MCP and A2A |
-| [Authoring workflows](docs/AUTHORING.md) | Importing workflows, approval and shell steps, worker nodes |
+| [Authoring workflows](docs/AUTHORING.md) | Creating, importing, editing and publishing workflows; approval and shell steps |
 | [Architecture](docs/ARCHITECTURE.md) | Services, ports, topology and repository layout |
+| [Historical tour](docs/LEGACY-TOUR.md) | Original single-environment screenshots (historical reference) |
 
 ## Contributing
 
