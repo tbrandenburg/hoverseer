@@ -183,7 +183,7 @@ export async function installA2a(app, { catalog, runs, check, origin }) {
         try {
           run = await runs.start(workflow, data.input, `a2a:${message.messageId}`, requests.getStore().principal);
         } catch (cause) {
-          if (cause instanceof RunError && cause.status === 409) throw new RequestMalformedError(cause.message);
+          if (cause instanceof RunError && [404, 409].includes(cause.status)) throw new RequestMalformedError(cause.message);
           throw cause;
         }
         if (configuration?.returnImmediately) return task(run, TaskState.TASK_STATE_SUBMITTED);

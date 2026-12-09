@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseWorkspaceNamespaces, routeRuns } from './execution.mjs';
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { parseWorkspaceNamespaces, routeRuns, loadWorkspaceExecutions } from './execution.mjs';
 
 test('workspace namespace mapping is explicit, unique and never uses the default namespace', () => {
   assert.equal(parseWorkspaceNamespaces(undefined), null);
@@ -34,4 +37,30 @@ test('verified workspace routes every operation to the same worker namespace', a
   assert.equal(routes.namespace(missing), null);
   assert.throws(() => routes.get('id', missing), { status: 403 });
   assert.equal(routes.namespace({ kind: 'service' }), 'default');
+  await assert.rejects(routes.start({ name: 'not-published' }, {}, 'key', principal), { status: 404 });
+  await assert.rejects(routes.start({ name: 'refund', inputSchema: {} }, {}, 'key', principal), { status: 409 });
+  await assert.rejects(routes.startWorkspace('not-published', {}, 'key', principal), { status: 404 });
+  await assert.rejects(routes.startWorkspace('refund', {}, 'key', missing), { status: 403 });
+  await assert.rejects(routes.startWorkspace('refund', {}, 'key', { kind: 'service' }), { status: 403 });
+  assert.equal(await routes.startWorkspace('refund', {}, 'key', principal), 'start');
+  assert.equal(calls.at(-1)[1], actual);
+});
+
+test('workspace catalogs can have different aliases and schemas', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'hoverseer-catalogs-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  for (const [ns, alias, type] of [['workspace-a', 'only-a', 'string'], ['workspace-b', 'only-b', 'number']]) {
+    const dir = join(root, ns);
+    await mkdir(join(dir, 'project'), { recursive: true });
+    await writeFile(join(dir, 'catalog.yaml'), alias + ': project\n');
+    await writeFile(join(dir, 'project', 'workflow.yaml'), JSON.stringify({
+      document: { workflowType: 'test', taskQueue: 'test' },
+      input: { schema: { format: 'json', document: { type } } },
+    }));
+  }
+  const entries = await loadWorkspaceExecutions(new Map([['a', 'workspace-a'], ['b', 'workspace-b']]), {
+    root, createClient: () => ({ workflow: {} }),
+  });
+  assert.deepEqual(entries.get('a').catalog.map(({ name, inputSchema }) => ({ name, inputSchema })), [{ name: 'only-a', inputSchema: { type: 'string' } }]);
+  assert.deepEqual(entries.get('b').catalog.map(({ name, inputSchema }) => ({ name, inputSchema })), [{ name: 'only-b', inputSchema: { type: 'number' } }]);
 });

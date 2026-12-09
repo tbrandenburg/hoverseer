@@ -13,7 +13,8 @@ const port = Number(process.env.PORT ?? 8081);
 const storageDir = process.env.ZIGFLOW_STORAGE_DIR ?? '/workflows';
 const catalogFile = process.env.HOVERSEER_CATALOG ?? '/config/managed-workflows.yaml';
 const mapping = parseWorkspaceNamespaces(process.env.HOVERSEER_WORKSPACE_NAMESPACES, namespace);
-const catalog = await loadCatalog(catalogFile, storageDir);
+// Validate the legacy catalog as well, including on read-only preflight.
+await loadCatalog(catalogFile, storageDir);
 const historyNamespaces = new Set();
 // A catalog preflight must remain read-only. Registration is idempotent and
 // only attempted during opted-in Docker startup.
@@ -28,10 +29,9 @@ if (process.argv[2] !== '--check-catalog' && process.env.HOVERSEER_RUN_HISTORY =
 const workspaceExecutions = await loadWorkspaceExecutions(mapping, {
   historyNamespaces,
   root: process.env.HOVERSEER_WORKSPACE_ROOT ?? '/workspace-data',
-  catalog,
   createClient: namespace => new Client({ connection, namespace }),
 });
-// The operator preflight reads the same files and checks the same contract as
+// The operator preflight reads the same files and validates the same catalogs as
 // startup, without binding a port or changing the running API or workers.
 if (process.argv[2] === '--check-catalog') {
   const target = process.argv[3];
@@ -44,7 +44,7 @@ if (process.argv[2] === '--check-catalog') {
       () => scoped.workflow.count("ExecutionStatus = 'Running'"));
     if (!Number.isSafeInteger(count) || count !== 0) throw Error('Workspace has active executions; finish them before reloading.');
   }
-  console.log('Managed workflow catalogs are compatible.');
+  console.log('Managed workflow catalogs are valid.');
   process.exit(0);
 }
 const app = await buildServer({

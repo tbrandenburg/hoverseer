@@ -22,18 +22,12 @@ export function parseWorkspaceNamespaces(source, defaultNamespace = 'default') {
   return mapping;
 }
 
-export async function loadWorkspaceExecutions(mapping, { root, catalog, createClient, historyNamespaces = new Set() }) {
+export async function loadWorkspaceExecutions(mapping, { root, createClient, historyNamespaces = new Set() }) {
   if (mapping === null) return null;
   const entries = new Map();
   for (const [id, namespace] of mapping) {
     const directory = join(root, namespace);
     const workflows = await loadCatalog(join(directory, 'catalog.yaml'), directory);
-    // Keep the existing public API contract shared for this milestone. The
-    // implementation and worker queues may differ; private discovery is later.
-    if (workflows.length !== catalog.length || catalog.some(publicWorkflow => {
-      const actual = workflows.find(item => item.name === publicWorkflow.name);
-      return !actual || !isDeepStrictEqual(actual.inputSchema, publicWorkflow.inputSchema);
-    })) throw Error('Workspace catalog must match the shared public workflow names and input schemas: ' + namespace);
     entries.set(id, { namespace, directory, runs: createRuns(createClient(namespace), { history: historyNamespaces.has(namespace) }), catalog: workflows });
   }
   return entries;
@@ -54,8 +48,22 @@ export function routeRuns(client, executions, defaultNamespace = 'default') {
     },
     async start(workflow, input, key, principal) {
       const entry = resolve(principal);
-      const actual = entry.catalog?.find(item => item.name === workflow.name) ?? workflow;
+      // Existing public routes/tools advertise the legacy schema. Never
+      // fall back to its implementation in a managed workspace.
+      if (!entry.catalog) return entry.runs.start(workflow, input, key, principal);
+      const actual = entry.catalog.find(item => item.name === workflow.name);
+      if (!actual) throw new RunError(404, 'Workflow not found');
+      if (!isDeepStrictEqual(actual.inputSchema, workflow.inputSchema)) {
+        throw new RunError(409, 'Use the workspace workflow catalog for this workflow');
+      }
       return entry.runs.start(actual, input, key, principal);
+    },
+    async startWorkspace(name, input, key, principal) {
+      if (principal.kind !== 'user' || executions === null) throw new RunError(403, 'Managed user workspace required');
+      const entry = resolve(principal);
+      const workflow = entry.catalog.find(item => item.name === name);
+      if (!workflow) throw new RunError(404, 'Workflow not found');
+      return entry.runs.start(workflow, input, key, principal);
     },
     get: (id, principal) => resolve(principal).runs.get(id, principal),
     recent: principal => resolve(principal).runs.recent(principal),
