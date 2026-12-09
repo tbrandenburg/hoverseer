@@ -1185,6 +1185,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await draftRow.getByRole('button', { name: 'Publish', exact: true }).click();
   await authorPage.getByLabel('Saved project').waitFor();
   await eventually('Author draft selected for publication', async () => (await authorPage.getByLabel('Saved project').inputValue()) === 'ci-author-flow');
+  await eventually('Publication alias initialized', async () => await authorPage.getByLabel('Workflow name').isEnabled() && (await authorPage.getByLabel('Workflow name').inputValue()) === 'ci-author-flow');
   await authorPage.getByLabel('Workflow name').fill('ci-author-flow');
   await capture(authorPage, 'workspace-admin/22-publication-dialog', '22. Publication confirmation stays in the workspace dashboard and explains operator activation.');
   await authorPage.getByRole('button', { name: 'Stage publication' }).click();
@@ -1200,10 +1201,12 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await publicationPage.locator('#catalog li').filter({ hasText: 'shell-example' }).getByRole('button', { name: 'Publish', exact: true }).click();
   await publicationPage.getByLabel('Saved project').waitFor();
   await eventually('Publication opens with selected draft', async () => (await publicationPage.getByLabel('Saved project').inputValue()) === 'shell-example');
+  await eventually('Shell publication alias initialized', async () => await publicationPage.getByLabel('Workflow name').isEnabled() && (await publicationPage.getByLabel('Workflow name').inputValue()) === 'shell-example');
   await publicationPage.getByLabel('Workflow name').fill('alice-shell');
   await publicationPage.getByRole('button', { name: 'Stage publication' }).click();
   await publicationPage.getByRole('status').filter({ hasText: 'Saved catalog updated' }).waitFor();
   await publicationPage.locator('#catalog li').filter({ hasText: 'shell-example' }).filter({ hasText: 'Pending activation' }).waitFor();
+  assert.equal((await (await context.request.get(alicePublicationUrl)).json()).mapping['alice-shell'], 'shell-example', 'The exact alias entered in the dashboard must be saved');
   await capture(publicationPage, 'workspace-admin/11-shell-publication-staged', '11. Alice stages a private published alias in the dashboard dialog, pending operator activation.');
   await publicationPage.close();
   assert.equal((await context.request.post(alicePublicationUrl, {
@@ -1258,6 +1261,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.ok(!(await json(api + '/v1/workspace/workflows', { headers: bobPrivate })).some(p => p.name === 'ci-author-flow'));
   const deployedAlice = await json(api + '/v1/workspace/workflows', { headers: alice.headers });
   const publishedShell = deployedAlice.find(i => i.name === 'alice-shell');
+  assert.ok(publishedShell, 'Operator activation must load the exact staged alias: alice-shell');
   assert.equal(publishedShell.startUrl, '/v1/workspace/workflows/alice-shell/runs');
   assert.equal((await fetch(api + publishedShell.startUrl, post({ message: 'denied' }, bobPrivate))).status, 404);
   assert.ok(!(await json(api + '/v1/workspace/workflows', { headers: bobPrivate })).some(i => i.name === 'alice-shell' || i.name === 'bob-staged'));

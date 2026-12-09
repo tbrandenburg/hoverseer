@@ -138,6 +138,12 @@ function setup() {
   function authorPending(busy) {
     authorBusy = busy;
     authorSubmit.disabled = busy || (authorMode === 'publication' && !authorState);
+    // Never let a user type a publication name before its initial value is
+    // resolved, or edit the request while a write is in flight.
+    authorAlias.disabled = busy || authorMode !== 'publication' || !authorState;
+    authorName.disabled = busy || authorMode === 'publication';
+    authorYaml.disabled = busy || authorMode !== 'import';
+    authorFile.disabled = busy || authorMode !== 'import';
     find('author-cancel').disabled = busy;
     for (const control of find('author-published-aliases').querySelectorAll('button')) control.disabled = busy;
   }
@@ -226,7 +232,8 @@ function setup() {
         return;
       }
       authorDialog.close();
-      showAuthorFeedback('Saved catalog updated. An operator must validate and activate this workspace before runs change.');
+      const change = body.action === 'publish' ? 'Publication staged: ' : 'Removal staged: ';
+      showAuthorFeedback('Saved catalog updated. ' + change + body.alias + '. An operator must validate and activate this workspace before runs change.');
       await loadCatalog();
     } catch (error) {
       authorMessage.textContent = error.message;
