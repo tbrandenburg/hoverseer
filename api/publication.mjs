@@ -1,7 +1,7 @@
 // Filesystem publication is desired state only. The operator owns activation.
 // The enclosing protected Studio hook supplies live HITLy owner/admin checks.
 import { createHash, randomUUID } from 'node:crypto';
-import { lstat, open, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, open, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
 
@@ -85,4 +85,25 @@ export async function changePublication(root, { action, alias, project, etag } =
     await lock.close();
     await rm(lockPath, { force: true });
   }
+}
+
+export async function createProject(root, { project, yaml } = {}) {
+  if (typeof project !== 'string' || !/^[a-z][a-z0-9-]{0,59}$/.test(project) ||
+      typeof yaml !== 'string' || yaml.length > 256000) throw new PublicationError(400, 'Invalid project name or YAML');
+  const source = yaml.trim() || stringify({
+    document: { dsl: '1.0.0', taskQueue: project, workflowType: project, version: '0.1.0', title: project },
+    input: { schema: { format: 'json', document: { type: 'object', properties: {} } } },
+    do: [{ result: { set: { message: 'Hello from Hoverseer' } } }],
+  });
+  let definition;
+  try { definition = parse(source); } catch { throw new PublicationError(422, 'Invalid workflow YAML'); }
+  if (!definition?.document || !Array.isArray(definition.do)) throw new PublicationError(422, 'Workflow document and tasks are required');
+  const dir = join(root, project);
+  try { await mkdir(dir); } catch (error) {
+    if (error.code === 'EEXIST') throw new PublicationError(409, 'Project already exists');
+    throw error;
+  }
+  try { await writeFile(join(dir, 'workflow.yaml'), source, { flag: 'wx' }); }
+  catch (error) { await rm(dir, { recursive: true, force: true }); throw error; }
+  return { project };
 }
