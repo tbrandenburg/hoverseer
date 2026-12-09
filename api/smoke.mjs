@@ -1086,11 +1086,16 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   // Real author publication updates only the desired catalog. The API and
   // worker still see their old, immutable deployed snapshot.
   const ownerCatalog = await (await context.request.get(alicePublicationUrl)).json();
-  const stagedPublish = await context.request.post(alicePublicationUrl, {
-    headers: { origin: studioA },
-    data: { action: 'publish', alias: 'alice-shell', project: 'shell-example', etag: ownerCatalog.etag },
-  });
-  assert.equal(stagedPublish.status(), 200);
+  const publicationPage = await context.newPage();
+  await publicationPage.setViewportSize({ width: 1440, height: 900 });
+  await publicationPage.goto(studioA + '/workflows/refund-review', { waitUntil: 'domcontentloaded' });
+  await publicationPage.getByText('Publish or unpublish workflows', { exact: true }).click();
+  await publicationPage.getByLabel('Saved project').selectOption('shell-example');
+  await publicationPage.getByLabel('Workflow alias').fill('alice-shell');
+  await publicationPage.getByRole('button', { name: 'Stage publication' }).click();
+  await publicationPage.getByRole('status').filter({ hasText: 'Saved catalog updated' }).waitFor();
+  await capture(publicationPage, 'workspace-admin/05-publication-staged', '05. Alice stages a private published alias in the protected Studio UI, pending operator activation.');
+  await publicationPage.close();
   assert.equal((await context.request.post(alicePublicationUrl, {
     headers: { origin: studioA },
     data: { action: 'publish', alias: 'stale-author', project: 'shell-example', etag: ownerCatalog.etag },
