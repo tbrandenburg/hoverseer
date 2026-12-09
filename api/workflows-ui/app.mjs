@@ -388,7 +388,7 @@ function setup() {
         find('studio-link').href = studioUrl;
         find('studio-card').href = studioUrl;
         find('studio-card').hidden = false;
-        find('workspace-admin').hidden = !workspaceMode;
+        find('workspace-admin').hidden = !workspaceMode || !explicitHome;
       }
       if (workspaceMode) find('workspace-home').hidden = false;
       if (explicitHome && workspaceMode) {
