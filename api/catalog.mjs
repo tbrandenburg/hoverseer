@@ -60,6 +60,8 @@ export async function savedProjects(loaded, storageDir) {
     if (mapping && typeof mapping === 'object' && !Array.isArray(mapping)) requested = new Set(Object.values(mapping));
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
+    // Legacy storage has no catalog.yaml under its workflow directory.
+    requested = new Set(loaded.map(item => item.project));
   }
   const projects = new Map(loaded.map(item => [item.project, { project: item.project, state: 'missing' }]));
   for (const directory of await readdir(storageDir, { withFileTypes: true })) {
