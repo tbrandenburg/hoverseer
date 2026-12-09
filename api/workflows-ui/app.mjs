@@ -253,16 +253,13 @@ function setup() {
   async function loadCatalog() {
     const status = find('catalog-status');
     try {
-      const [workflows, spec] = await Promise.all([
-        getJson('/v1/workspace/workflows', { headers: { 'x-hitly-workspace-id': workspaceId } }),
-        getJson('/openapi.json'),
-      ]);
+      const workflows = await getJson('/v1/workspace/workflows', { headers: { 'x-hitly-workspace-id': workspaceId } });
       for (const workflow of workflows) {
         const item = document.createElement('li');
         const button = document.createElement('button');
         button.type = 'button';
         button.textContent = workflow.title;
-        const schema = spec.paths[workflow.startUrl]?.post?.requestBody?.content?.['application/json']?.schema;
+        const schema = workflow.inputSchema;
         button.addEventListener('click', () => {
           if (!starting) select(workflow, button, schema);
         });

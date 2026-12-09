@@ -138,14 +138,34 @@ export async function buildServer({
   app.get('/v1/studio-access/:namespace', { schema: { hide: true } }, (request, reply) => studioAccess(request, reply));
   app.get('/v1/studio-context/:namespace', { schema: { hide: true } }, (request, reply) => studioAccess(request, reply, true));
 
-  // Preserve the public contract while displaying actual workspace metadata
-  // (including project name, title and revision) in the authenticated UI.
+  // Public discovery remains the legacy contract; authenticated workspace
+  // discovery uses the selected workspace's loaded definitions and schemas.
   const catalogEntries = entries => entries.map(({ name, title, summary, project, revision, version }) => ({
     name, title, summary, project, revision, version, startUrl: '/v1/workflows/' + name + '/runs',
   }));
   app.get('/v1/workspace/workflows', { onRequest: auth, schema: { hide: true } }, async request => {
     const entry = request.principal.kind === 'user' ? workspaceExecutions?.get(request.principal.workspace.id) : undefined;
-    return catalogEntries(entry?.catalog ?? catalog);
+    const entries = entry?.catalog ?? catalog;
+    return catalogEntries(entries).map((item, index) => ({
+      ...item, inputSchema: entries[index].inputSchema,
+      ...(entry && { startUrl: '/v1/workspace/workflows/' + item.name + '/runs' }),
+    }));
+  });
+
+  app.post('/v1/workspace/workflows/:name/runs', {
+    onRequest: auth,
+    schema: {
+      hide: true, body: {},
+      headers: { type: 'object', properties: { 'idempotency-key': { type: 'string', minLength: 1, maxLength: 200 } } },
+    },
+  }, async (request, reply) => {
+    if (request.body === undefined) return reply.code(400).send({ message: 'A JSON request body is required' });
+    try {
+      const result = await runs.startWorkspace(request.params.name, request.body, request.headers['idempotency-key'], request.principal);
+      return reply.header('Location', result.statusUrl).code(202).send(result);
+    } catch (cause) {
+      return sendRunError(request, reply, cause);
+    }
   });
 
   app.get('/v1/workspace/projects', { onRequest: auth, schema: { hide: true } }, async (request, reply) => {
@@ -225,7 +245,7 @@ export async function buildServer({
         },
         response: {
           202: { ...started, headers: { Location: { type: 'string', description: 'Status URL for this execution' } } },
-          400: error, 401: error, 403: error, 409: error, 413: error, 415: error, 503: error,
+          400: error, 401: error, 403: error, 404: error, 409: error, 413: error, 415: error, 503: error,
         },
       },
     }, async (request, reply) => {

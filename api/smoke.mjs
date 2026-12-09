@@ -611,6 +611,8 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
     await mkdir('workspace-data/' + namespace, { recursive: true });
     await cp('workflows', 'workspace-data/' + namespace, { recursive: true });
   }
+  const bobCatalogFile = 'workspace-data/workspace-b/catalog.yaml';
+  await writeFile(bobCatalogFile, (await readFile(bobCatalogFile, 'utf8')) + 'private-shell: shell-example\n');
   // Different YAML implementations make a namespace-routing error observable.
   for (const namespace of Object.values(namespaces)) {
     const file = 'workspace-data/' + namespace + '/refund-review/workflow.yaml';
@@ -669,6 +671,30 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   const teamHeaders = inWorkspace(alice, teamId);
   const mappedStart = (headers, name = 'refund-review', input = refund) =>
     json(api + '/v1/workflows/' + name + '/runs', post(input, headers), 202);
+  const bobCatalog = await json(api + '/v1/workspace/workflows', { headers: bobPrivate });
+  const privateShell = bobCatalog.find(item => item.name === 'private-shell');
+  assert.equal(privateShell.startUrl, '/v1/workspace/workflows/private-shell/runs');
+  assert.deepEqual(privateShell.inputSchema.required, ['message']);
+  assert.ok(!(await json(api + '/v1/workspace/workflows', { headers: alice.headers })).some(item => item.name === 'private-shell'));
+  assert.ok(!(await json(api + '/v1/workflows')).some(item => item.name === 'private-shell'));
+  assert.ok(!JSON.stringify(await json(api + '/openapi.json')).includes('private-shell'));
+  assert.ok(!JSON.stringify(await json(api + '/.well-known/agent-card.json')).includes('private-shell'));
+  assert.equal((await fetch(api + privateShell.startUrl, post({ message: 'denied' }, alice.headers))).status, 404);
+  assert.equal((await fetch(api + privateShell.startUrl, post({ message: 'denied' }, auth))).status, 403);
+  const privatePage = await bobContext.newPage();
+  await privatePage.setViewportSize({ width: 1440, height: 900 });
+  await privatePage.goto(api + '/w/' + bob.identity.workspace.id + '/workflows', { waitUntil: 'domcontentloaded' });
+  await privatePage.getByRole('button', { name: privateShell.title, exact: true }).click();
+  assert.equal(await privatePage.locator('#fields input').count(), 1);
+  await privatePage.locator('#fields input').fill('private-workspace-shell');
+  await capture(privatePage, 'user/13-private-workflow-input', '13. Bob can run a private workflow with its own message input schema.');
+  await privatePage.locator('#start').click();
+  await privatePage.locator('#run-result').filter({ hasText: 'private-workspace-shell' }).waitFor({ timeout: 120_000 });
+  await privatePage.locator('#run-status').filter({ hasText: 'COMPLETED' }).waitFor();
+  const ownShell = { statusUrl: '/v1/runs/' + await privatePage.locator('#run-id').innerText() };
+  assert.match(JSON.stringify((await complete('Independent workspace shell', ownShell, undefined, bobPrivate)).result), /private-workspace-shell/);
+  await capture(privatePage, 'user/14-private-workflow-result', '14. The private workflow completes through the authenticated workspace UI.');
+  await privatePage.close();
   const mappedAlice = await mappedStart(alice.headers);
   const mappedBob = await mappedStart(bobPrivate);
   const mappedTeam = await mappedStart(teamHeaders);
@@ -1030,28 +1056,25 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await deploymentPage.goto(aliceHome, { waitUntil: 'domcontentloaded' });
   await deploymentPage.locator('#deployment-state').filter({ hasText: 'Saved workflow changes are not loaded' }).waitFor();
   await capture(deploymentPage, 'workspace-admin/03-awaiting-deployment', '03. The workspace home warns that saved definitions are not loaded.');
-  console.log('Checking safe reload preflight against an incompatible saved workflow');
-  const incompatible = structuredClone(updated);
-  incompatible.input.schema.document.properties.extra = { type: 'string' };
-  const invalidSave = await context.request.put(studioA + definitionPath, {
-    headers: { origin: studioA }, data: incompatible,
+  console.log('Checking independent saved workflow schema and safe activation');
+  const independent = structuredClone(updated);
+  independent.input.schema.document.properties.extra = { type: 'string' };
+  const independentSave = await context.request.put(studioA + definitionPath, {
+    headers: { origin: studioA }, data: independent,
   });
-  assert.equal(invalidSave.status(), 200, 'A draft may be saved but cannot change the managed API contract');
+  assert.equal(independentSave.status(), 200);
   const priorCatalog = await json(api + '/v1/workspace/workflows', { headers: alice.headers });
-  await assert.rejects(exec('./hoverseer', ['docker', 'reload', 'workspace-a'], { timeout: 60_000 }),
-    error => /Workspace catalog must match the shared public workflow names and input schemas/.test(error.stderr));
-  assert.deepEqual(await json(api + '/v1/workspace/workflows', { headers: alice.headers }), priorCatalog);
-  await complete('Bob unaffected by rejected deployment', await mappedStart(bobPrivate), 'approved-workspace-b', bobPrivate);
-  const restored = await context.request.put(studioA + definitionPath, {
-    headers: { origin: studioA }, data: updated,
-  });
-  assert.equal(restored.status(), 200);
+  assert.equal(priorCatalog.find(item => item.name === 'refund-review').inputSchema.properties.extra, undefined);
+  await complete('Bob unaffected by pending deployment', await mappedStart(bobPrivate), 'approved-workspace-b', bobPrivate);
   await exec('./hoverseer', ['docker', 'reload', 'workspace-a'], { timeout: 180_000 });
   await eventually('workspace catalog reloaded from edited YAML', async () => {
     const r = await fetch(api + '/v1/workspace/workflows', { headers: alice.headers });
     return r.ok && (await r.json()).some(item => item.title === 'Alice protected edit');
   });
-  await complete('protected Studio edited execution', await mappedStart(alice.headers), 'approved-protected-edit', alice.headers);
+  const independentRefund = (await json(api + '/v1/workspace/workflows', { headers: alice.headers })).find(item => item.name === 'refund-review');
+  assert.equal(independentRefund.inputSchema.properties.extra.type, 'string');
+  assert.equal((await fetch(api + '/v1/workflows/refund-review/runs', post(refund, alice.headers))).status, 409);
+  await complete('protected Studio edited execution', await json(api + independentRefund.startUrl, post({ ...refund, extra: 'private schema' }, alice.headers), 202), 'approved-protected-edit', alice.headers);
   assert.deepEqual(await json(api + '/v1/workspace/deployment', { headers: alice.headers }), { state: 'current' });
   await deploymentPage.reload({ waitUntil: 'domcontentloaded' });
   await deploymentPage.locator('#deployment-state').filter({ hasText: 'Saved managed definitions match' }).waitFor();

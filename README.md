@@ -233,7 +233,7 @@ After the decision, the Workflows page shows `COMPLETED` and the output (`ready_
 
 ### 5. Change the workflow
 
-Open the same workflow in Studio to see its steps and edit them. Studio saves Zigflow YAML to the shared workflow volume. After active runs finish, an administrator runs `./hoverseer docker reload` (single environment) or `./hoverseer docker reload workspace-a` (workspace mode). The CLI checks the catalog contract, checks for active workspace executions, and validates YAML before restarting the selected worker and API. For generated workspaces, use `./hoverseer docker workspace list`, `workspace status WORKSPACE_ID` and `workspace check WORKSPACE_ID` for read-only operator diagnostics.
+Open the same workflow in Studio to see its steps and edit them. Studio saves Zigflow YAML to the shared workflow volume. After active runs finish, an administrator runs `./hoverseer docker reload` (single environment) or `./hoverseer docker reload workspace-a` (workspace mode). The CLI validates the catalogs, checks for active workspace executions, and validates YAML before restarting the selected worker and API. For generated workspaces, use `./hoverseer docker workspace list`, `workspace status WORKSPACE_ID` and `workspace check WORKSPACE_ID` for read-only operator diagnostics.
 
 ![Zigflow Studio showing the article review workflow as four connected steps](docs/images/studio.png)
 
