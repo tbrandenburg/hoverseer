@@ -365,7 +365,7 @@ function setup() {
         if (explicitHome) find('page-description').textContent = 'Choose a workspace tool or resume one of your recent executions.';
         document.title = (explicitHome ? identity.workspace.name : 'Workflows · ' + identity.workspace.name) + ' · Hoverseer';
         // A bookmark retains its workspace even if HITLy's shared cookie changes.
-        if (!requestedWorkspace) window.history.replaceState(null, '', workspacePath(workspaceId, !explicitHome) + window.location.search);
+        if (!requestedWorkspace) window.history.replaceState(null, '', workspacePath(workspaceId, !explicitHome) + window.location.search + window.location.hash);
       }
       void loadWorkspaces();
       if (identity.executionNamespace === null) {
@@ -392,7 +392,9 @@ function setup() {
       }
       if (workspaceMode) find('workspace-home').hidden = false;
       if (explicitHome && workspaceMode) {
-        void loadRecentRuns();
+        void loadRecentRuns().then(() => {
+          if (window.location.hash === '#recent-runs') find('recent-runs').scrollIntoView();
+        });
         if (studioUrl) void loadDeploymentState();
       }
       if (requestedRun) {

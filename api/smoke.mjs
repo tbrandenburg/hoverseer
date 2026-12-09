@@ -1099,7 +1099,14 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   };
   await configureInfisicalServer();
   const vaultOverlay = [...overlay, '-f', 'compose.infisical.yaml'];
-  await compose(...vaultOverlay, 'up', '-d', 'infisical');
+  await compose(...vaultOverlay, 'up', '-d', 'infisical', 'dashboard');
+  const credentialsHome = await context.newPage();
+  await eventually('Homepage with optional Credentials enabled', async () => {
+    await credentialsHome.goto('http://localhost:8082/', { waitUntil: 'domcontentloaded' });
+    return (await credentialsHome.locator('a[href="http://localhost:8084"], a[href="http://localhost:8084/"]').count()) > 0;
+  });
+  await capture(credentialsHome, 'operator/03-credentials-enabled', '03. The shared launchpad includes the optional Credentials link only when configured.');
+  await credentialsHome.close();
   await eventually('Infisical', async () => (await fetch('http://localhost:8084/api/status', {
     signal: AbortSignal.timeout(5000),
   })).ok, 240_000);
