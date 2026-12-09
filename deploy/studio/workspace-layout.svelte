@@ -121,7 +121,7 @@
         {#each Object.entries(saved.mapping) as entry (entry[0])}
           <li>
             <code>{entry[0]}</code> → {entry[1]}
-            <button type="button" disabled={writing} onclick={() => void stage('unpublish', entry[0])}>Stage unpublish</button>
+            <button type="button" disabled={writing} onclick={() => void stage('unpublish', entry[0])}>Stage unpublish {entry[0]}</button>
           </li>
         {/each}
       </ul>

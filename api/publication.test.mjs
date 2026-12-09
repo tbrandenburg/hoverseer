@@ -77,3 +77,10 @@ test('new and imported drafts round-trip without publication; reject invalid nam
   await assert.rejects(exportProject(root, '../other'), { status: 400 });
   await assert.rejects(exportProject(root, 'missing'), { status: 404 });
 });
+
+test('publishing a draft cannot replace a different project using the same workflow name', async t => {
+  const root = await fixture(t);
+  const { etag } = await readPublication(root);
+  await assert.rejects(changePublication(root, { action: 'publish', alias: 'known', project: 'saved', etag }), { status: 409 });
+  assert.deepEqual((await readPublication(root)).mapping, { known: 'alpha' });
+});

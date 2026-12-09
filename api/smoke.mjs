@@ -299,6 +299,10 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   });
   await page.goto(api + '/workflows', { waitUntil: 'domcontentloaded' });
   await page.locator('#workspace-name').filter({ hasText: team.identity.workspace.name }).waitFor();
+  await page.locator('#execution-context').filter({ hasText: 'Shared / legacy mode' }).waitFor();
+  await page.locator('#catalog button').first().waitFor();
+  assert.equal(await page.locator('#author-actions').isVisible(), false);
+  await capture(page, 'operator/03-legacy-mode', '03. Shared legacy mode explains that workspace publication is not available.');
   await page.screenshot({ path: artifacts + '/screenshots/shared-workspace.png', fullPage: true });
   await page.goto(hitly + '/inbox', { waitUntil: 'networkidle' });
   await page.getByRole('combobox', { name: 'Workspace', exact: true }).selectOption(alice.identity.workspace.id);
@@ -1090,6 +1094,69 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.equal(priorCatalog.find(item => item.name === 'refund-review').inputSchema.properties.extra, undefined);
   // Real author publication updates only the desired catalog. The API and
   // worker still see their old, immutable deployed snapshot.
+  // Start with the seeded workspace, no user-authored workflows. Create and
+  // edit via the actual protected Studio UI, then round-trip the exported YAML.
+  const authorPage = await context.newPage();
+  authorPage.setViewportSize({ width: 1440, height: 900 });
+  const inventoryUrl = aliceHome + '/workflows';
+  await authorPage.goto(inventoryUrl, { waitUntil: 'domcontentloaded' });
+  await authorPage.locator('#catalog li').filter({ hasText: 'shell-example' }).waitFor();
+  assert.ok(!(await json(api + '/v1/workspace/projects', { headers: alice.headers })).some(p => p.project === 'ci-author-flow'));
+  await capture(authorPage, 'workspace-admin/06-initial-inventory', '06. The seeded workspace offers New workflow, Import YAML and a unified workflow inventory.');
+  await authorPage.getByRole('link', { name: 'New workflow', exact: true }).click();
+  await authorPage.getByLabel('Project name').fill('ci-author-flow');
+  await capture(authorPage, 'workspace-admin/07-new-workflow', '07. Create a new draft without manually writing catalog files.');
+  await authorPage.getByRole('button', { name: 'Create workflow', exact: true }).click();
+  await authorPage.waitForURL(studioA + '/workflows/ci-author-flow');
+  await authorPage.getByRole('textbox', { name: 'Title', exact: true }).fill('CI authored workflow');
+  await authorPage.getByRole('button', { name: 'Save', exact: true }).click();
+  await eventually('New workflow browser save', async () => {
+    const response = await context.request.get(studioA + '/api/workflows/ci-author-flow');
+    return response.ok() && (await response.json()).document.title === 'CI authored workflow';
+  });
+  await capture(authorPage, 'workspace-admin/08-edit-new-draft', '08. Edit and save the newly created workflow in Studio.');
+  await authorPage.goto(inventoryUrl, { waitUntil: 'domcontentloaded' });
+  const draftRow = authorPage.locator('#catalog li').filter({ hasText: 'ci-author-flow' });
+  await draftRow.filter({ hasText: 'Draft — not published' }).waitFor();
+  const downloadPromise = authorPage.waitForEvent('download');
+  await draftRow.getByRole('link', { name: 'Export YAML', exact: true }).click();
+  const exported = await downloadPromise;
+  assert.equal(exported.suggestedFilename(), 'ci-author-flow.yaml');
+  const source = await readFile(await exported.path(), 'utf8');
+  assert.match(source, /CI authored workflow/);
+  await capture(authorPage, 'workspace-admin/09-export-draft', '09. The saved draft remains unpublished and can be exported as YAML.');
+  await authorPage.getByRole('link', { name: 'Import YAML', exact: true }).click();
+  await authorPage.getByLabel('Project name').fill('ci-imported-flow');
+  await authorPage.getByLabel('Workflow YAML', { exact: true }).fill(source);
+  await capture(authorPage, 'workspace-admin/10-import-yaml', '10. Import the exported YAML as an independent draft.');
+  await authorPage.getByRole('button', { name: 'Import workflow', exact: true }).click();
+  await authorPage.waitForURL(studioA + '/workflows/ci-imported-flow');
+  const imported = await context.request.get(studioA + '/api/workflows/ci-imported-flow');
+  assert.ok(imported.ok());
+  assert.equal((await imported.json()).document.title, 'CI authored workflow');
+  assert.equal((await bobContext.request.get(studioA + '/api/hoverseer/catalog?export=ci-author-flow')).status(), 403);
+  assert.equal((await context.request.post(studioTeam + '/api/hoverseer/catalog', {
+    headers: { origin: studioTeam }, data: { action: 'create', project: 'member-forbidden', yaml: '' },
+  })).status(), 403);
+  const memberInventory = await context.newPage();
+  await memberInventory.goto(teamHome + '/workflows', { waitUntil: 'domcontentloaded' });
+  await memberInventory.locator('#catalog button').first().waitFor();
+  assert.equal(await memberInventory.locator('#author-actions').isVisible(), false);
+  assert.equal(await memberInventory.locator('#catalog .inventory-actions').count(), 0);
+  await capture(memberInventory, 'workspace-admin/17-member-inventory', '17. An ordinary member can run published workflows but cannot author.');
+  await memberInventory.close();
+  assert.ok(!(await json(api + '/v1/workspace/projects', { headers: bobPrivate })).some(p => p.project.startsWith('ci-author') || p.project.startsWith('ci-imported')));
+  await authorPage.goto(inventoryUrl, { waitUntil: 'domcontentloaded' });
+  await draftRow.getByRole('link', { name: 'Publish', exact: true }).click();
+  await authorPage.getByLabel('Saved project').waitFor();
+  await eventually('Author draft selected for publication', async () => (await authorPage.getByLabel('Saved project').inputValue()) === 'ci-author-flow');
+  await authorPage.getByLabel('Workflow alias').fill('ci-author-flow');
+  await authorPage.getByRole('button', { name: 'Stage publication' }).click();
+  await authorPage.getByRole('status').filter({ hasText: 'Saved catalog updated' }).waitFor();
+  await authorPage.goto(inventoryUrl, { waitUntil: 'domcontentloaded' });
+  await draftRow.filter({ hasText: 'Pending activation' }).waitFor();
+  assert.equal(await draftRow.getByRole('button').count(), 0);
+  await capture(authorPage, 'workspace-admin/11-pending-activation', '11. Publication is staged and cannot run until an operator activates the workspace.');
   const ownerCatalog = await (await context.request.get(alicePublicationUrl)).json();
   const publicationPage = await context.newPage();
   await publicationPage.setViewportSize({ width: 1440, height: 900 });
@@ -1142,6 +1209,16 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.equal(independentRefund.inputSchema.properties.extra.type, 'string');
   assert.equal((await fetch(api + '/v1/workflows/refund-review/runs', post(refund, alice.headers))).status, 409);
   await complete('protected Studio edited execution', await json(api + independentRefund.startUrl, post({ ...refund, extra: 'private schema' }, alice.headers), 202), 'approved-protected-edit', alice.headers);
+  await authorPage.goto(inventoryUrl, { waitUntil: 'domcontentloaded' });
+  await draftRow.filter({ hasText: 'Published — ready to run' }).waitFor();
+  await draftRow.getByRole('button', { name: 'CI authored workflow', exact: true }).click();
+  await authorPage.locator('#fields input').fill('ci-authored-result');
+  await capture(authorPage, 'workspace-admin/12-ready-run-input', '12. Operator activation enables the new workflow; supply its input.');
+  await authorPage.locator('#start').click();
+  await authorPage.locator('#run-status').filter({ hasText: 'COMPLETED' }).waitFor({ timeout: 120_000 });
+  await authorPage.locator('#run-result').filter({ hasText: 'ci-authored-result' }).waitFor();
+  await capture(authorPage, 'workspace-admin/13-completed-authored-run', '13. The new workflow completes and returns the supplied input.');
+  assert.ok(!(await json(api + '/v1/workspace/workflows', { headers: bobPrivate })).some(p => p.name === 'ci-author-flow'));
   const deployedAlice = await json(api + '/v1/workspace/workflows', { headers: alice.headers });
   const publishedShell = deployedAlice.find(i => i.name === 'alice-shell');
   assert.equal(publishedShell.startUrl, '/v1/workspace/workflows/alice-shell/runs');
@@ -1157,6 +1234,12 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await deploymentPage.locator('#deployment-state').filter({ hasText: 'Saved managed definitions match' }).waitFor();
   await capture(deploymentPage, 'workspace-admin/04-reloaded', '04. After the operator reload, the saved definitions match the loaded API catalog.');
   await deploymentPage.close();
+  await draftRow.getByRole('link', { name: 'Publish / Unpublish', exact: true }).click();
+  await authorPage.getByRole('button', { name: 'Stage unpublish ci-author-flow', exact: true }).click();
+  await authorPage.getByRole('status').filter({ hasText: 'Saved catalog updated' }).waitFor();
+  await authorPage.goto(inventoryUrl, { waitUntil: 'domcontentloaded' });
+  await draftRow.filter({ hasText: 'Pending removal' }).waitFor();
+  await capture(authorPage, 'workspace-admin/14-pending-removal', '14. Unpublish is staged; the running version remains until operator activation.');
 
   const activeBeforeUnpublish = await readFile('workspace-deployed/workspace-a/current/catalog.yaml', 'utf8');
   assert.match(activeBeforeUnpublish, /alice-shell/);
@@ -1177,6 +1260,12 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.ok(!(await json(api + '/v1/workspace/workflows', { headers: bobPrivate })).some(i => i.name === 'bob-staged'));
   assert.equal((await json(api + '/v1/workspace/projects', { headers: alice.headers })).find(i => i.project === 'shell-example').state, 'unpublished');
 
+  await authorPage.goto(inventoryUrl, { waitUntil: 'domcontentloaded' });
+  await draftRow.filter({ hasText: 'Draft — not published' }).waitFor();
+  assert.equal(await draftRow.getByRole('button').count(), 0);
+  assert.equal((await fetch(api + '/v1/workspace/workflows/ci-author-flow/runs', post({ message: 'not published' }, alice.headers))).status, 404);
+  await capture(authorPage, 'workspace-admin/18-unpublished', '18. Operator activation removes the runnable version while keeping the saved draft.');
+  await authorPage.close();
   await complete('Bob unaffected by Alice edit', await mappedStart(bobPrivate), 'approved-workspace-b', bobPrivate);
   await complete('Team unaffected by Alice edit', await mappedStart(teamHeaders), 'approved-workspace-team', teamHeaders);
   const bobSessionPage = await bobContext.newPage();

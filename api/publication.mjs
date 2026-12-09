@@ -69,6 +69,9 @@ export async function changePublication(root, { action, alias, project, etag } =
       const dir = join(root, project);
       if (!(await lstat(dir)).isDirectory()) throw new PublicationError(400, 'Invalid saved project directory');
       await realFile(join(dir, 'workflow.yaml'));
+      if (Object.hasOwn(current.mapping, alias) && current.mapping[alias] !== project) {
+        throw new PublicationError(409, 'Workflow name is already in use');
+      }
       current.mapping[alias] = project;
     } else {
       if (!Object.hasOwn(current.mapping, alias)) throw new PublicationError(404, 'Alias is not published');
