@@ -1,7 +1,7 @@
 // An operator-owned immutable release of the catalog AND its published definitions.
 // Author drafts are never mounted into a runtime worker.
 import { createHash, randomUUID } from 'node:crypto';
-import { lstat, mkdir, mkdtemp, readFile, readlink, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, mkdtemp, readFile, readlink, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
@@ -71,6 +71,9 @@ export async function prepareSnapshot(desiredRoot, deployedRoot, namespace) {
       await loadCatalog(join(temp, 'catalog.yaml'), temp);
       // A Studio save during the copy must never produce a mixed release.
       if ((await snapshotSource(source)).digest !== initial.digest) throw Error('Saved definitions changed during snapshot preparation');
+      // mkdtemp defaults to 0700 regardless of umask; runtime API and Zigflow
+      // are unprivileged and need to traverse this read-only release directory.
+      await chmod(temp, 0o755);
       await rename(temp, release);
     } catch (error) {
       // Another operator might have installed the same immutable release.
