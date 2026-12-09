@@ -783,7 +783,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await tourPage.locator('#fields input, #fields textarea').nth(1).fill('CI workspace review.');
   assert.equal(await tourPage.locator('#workspace-admin').isVisible(), false);
   assert.equal(await tourPage.locator('#edit-link').isVisible(), true);
-  await tourPage.locator('#projects-list li').filter({ hasText: 'shell-example' }).filter({ hasText: 'Not in runnable catalog' }).waitFor();
+  await tourPage.locator('#projects-list li').filter({ hasText: 'shell-example' }).filter({ hasText: 'Draft — not published' }).waitFor();
   assert.equal(await tourPage.getByRole('button', { name: 'shell-example', exact: true }).count(), 0);
   assert.equal((await tourContext.request.get(api + '/v1/workspace/projects', { headers: { 'x-hitly-workspace-id': teamId } })).status(), 403);
   assert.equal((await tourContext.request.get(api + '/v1/workspace/projects', { headers: { 'x-hitly-workspace-id': bob.identity.workspace.id } })).status(), 403);
