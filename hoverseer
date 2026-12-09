@@ -430,6 +430,9 @@ case "$backend:$action" in
     printf '%s\n%s\n' "$email" "$password" | node deploy/provision-workspace.mjs "$4"
     unset email password
     suffix=$(workspace_suffix "$4")
+    # Provisioning uses private umask for secrets. Runtime snapshots must be
+    # traversable by the unprivileged API and Zigflow container users.
+    umask 022
     docker_compose build api studio
     snapshot_init "$suffix"
     docker_compose up -d --build
