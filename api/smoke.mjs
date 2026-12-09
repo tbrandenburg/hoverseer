@@ -302,7 +302,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await page.locator('#execution-context').filter({ hasText: 'Shared / legacy mode' }).waitFor();
   await page.locator('#catalog button').first().waitFor();
   assert.equal(await page.locator('#author-actions').isVisible(), false);
-  await capture(page, 'operator/03-legacy-mode', '03. Shared legacy mode explains that workspace publication is not available.');
+  await capture(page, 'operator/00-legacy-mode', '00. Shared legacy mode explains that workspace publication is not available.');
   await page.screenshot({ path: artifacts + '/screenshots/shared-workspace.png', fullPage: true });
   await page.goto(hitly + '/inbox', { waitUntil: 'networkidle' });
   await page.getByRole('combobox', { name: 'Workspace', exact: true }).selectOption(alice.identity.workspace.id);
@@ -751,8 +751,10 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await tourPage.goto(tourHome, { waitUntil: 'domcontentloaded' });
   await tourPage.getByRole('link', { name: 'Sign in with HITLy' }).waitFor();
   await capture(tourPage, 'user/01-sign-in-required', '01. A bookmarked workspace requires a valid HITLy session.');
-  const nativeLogin = await tourContext.newPage();
-  await nativeLogin.goto(hitly + '/login', { waitUntil: 'networkidle' });
+  const loginPopup = tourPage.waitForEvent('popup');
+  await tourPage.getByRole('link', { name: 'Sign in with HITLy' }).click();
+  const nativeLogin = await loginPopup;
+  await nativeLogin.waitForURL(hitly + '/login');
   await nativeLogin.locator('input[name="email"]').waitFor();
   await capture(nativeLogin, 'user/02-native-login', '02. Native HITLy sign-in; no credential fields have been filled.');
   // Use native auth endpoint to establish the browser session without exposing
@@ -767,7 +769,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await tourPage.locator('#workspace-picker').waitFor();
   await tourPage.locator('#recent-list li').first().waitFor();
   assert.equal(await tourPage.locator('header #identity').innerText(), 'Signed in as ' + alice.identity.name);
-  assert.deepEqual(await tourPage.locator('#workspace-home a:visible strong').allTextContents(), ['Run workflows', 'Review approvals', 'My runs']);
+  assert.deepEqual(await tourPage.locator('#workspace-home a:visible strong').allTextContents(), ['Manage workflows', 'Review approvals', 'My runs']);
   await tourPage.locator('#studio-card').waitFor();
   assert.equal(await tourPage.locator('#workspace-admin').isVisible(), true);
   await capture(tourPage, 'user/03-personal-workspace', '03. Personal workspace home, with tools and the authorized workspace picker.');
@@ -1102,10 +1104,10 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await authorPage.goto(inventoryUrl, { waitUntil: 'domcontentloaded' });
   await authorPage.locator('#catalog li').filter({ hasText: 'shell-example' }).waitFor();
   assert.ok(!(await json(api + '/v1/workspace/projects', { headers: alice.headers })).some(p => p.project === 'ci-author-flow'));
-  await capture(authorPage, 'workspace-admin/06-initial-inventory', '06. The seeded workspace offers New workflow, Import YAML and a unified workflow inventory.');
+  await capture(authorPage, 'workspace-admin/04-initial-inventory', '04. The seeded workspace offers New workflow, Import YAML and a unified workflow inventory.');
   await authorPage.getByRole('link', { name: 'New workflow', exact: true }).click();
   await authorPage.getByLabel('Project name').fill('ci-author-flow');
-  await capture(authorPage, 'workspace-admin/07-new-workflow', '07. Create a new draft without manually writing catalog files.');
+  await capture(authorPage, 'workspace-admin/05-new-workflow', '05. Create a new draft without manually writing catalog files.');
   await authorPage.getByRole('button', { name: 'Create workflow', exact: true }).click();
   await authorPage.waitForURL(studioA + '/workflows/ci-author-flow');
   await authorPage.getByRole('textbox', { name: 'Title', exact: true }).fill('CI authored workflow');
@@ -1114,7 +1116,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
     const response = await context.request.get(studioA + '/api/workflows/ci-author-flow');
     return response.ok() && (await response.json()).document.title === 'CI authored workflow';
   });
-  await capture(authorPage, 'workspace-admin/08-edit-new-draft', '08. Edit and save the newly created workflow in Studio.');
+  await capture(authorPage, 'workspace-admin/06-edit-new-draft', '06. Edit and save the newly created workflow in Studio.');
   await authorPage.goto(inventoryUrl, { waitUntil: 'domcontentloaded' });
   const draftRow = authorPage.locator('#catalog li').filter({ hasText: 'ci-author-flow' });
   await draftRow.filter({ hasText: 'Draft — not published' }).waitFor();
@@ -1124,11 +1126,11 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.equal(exported.suggestedFilename(), 'ci-author-flow.yaml');
   const source = await readFile(await exported.path(), 'utf8');
   assert.match(source, /CI authored workflow/);
-  await capture(authorPage, 'workspace-admin/09-export-draft', '09. The saved draft remains unpublished and can be exported as YAML.');
+  await capture(authorPage, 'workspace-admin/07-export-draft', '07. The saved draft remains unpublished and can be exported as YAML.');
   await authorPage.getByRole('link', { name: 'Import YAML', exact: true }).click();
   await authorPage.getByLabel('Project name').fill('ci-imported-flow');
   await authorPage.getByLabel('Workflow YAML', { exact: true }).fill(source);
-  await capture(authorPage, 'workspace-admin/10-import-yaml', '10. Import the exported YAML as an independent draft.');
+  await capture(authorPage, 'workspace-admin/08-import-yaml', '08. Import the exported YAML as an independent draft.');
   await authorPage.getByRole('button', { name: 'Import workflow', exact: true }).click();
   await authorPage.waitForURL(studioA + '/workflows/ci-imported-flow');
   const imported = await context.request.get(studioA + '/api/workflows/ci-imported-flow');
@@ -1143,20 +1145,20 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await memberInventory.locator('#catalog button').first().waitFor();
   assert.equal(await memberInventory.locator('#author-actions').isVisible(), false);
   assert.equal(await memberInventory.locator('#catalog .inventory-actions').count(), 0);
-  await capture(memberInventory, 'workspace-admin/17-member-inventory', '17. An ordinary member can run published workflows but cannot author.');
+  await capture(memberInventory, 'workspace-admin/09-member-inventory', '09. An ordinary member can run published workflows but cannot author.');
   await memberInventory.close();
   assert.ok(!(await json(api + '/v1/workspace/projects', { headers: bobPrivate })).some(p => p.project.startsWith('ci-author') || p.project.startsWith('ci-imported')));
   await authorPage.goto(inventoryUrl, { waitUntil: 'domcontentloaded' });
   await draftRow.getByRole('link', { name: 'Publish', exact: true }).click();
   await authorPage.getByLabel('Saved project').waitFor();
   await eventually('Author draft selected for publication', async () => (await authorPage.getByLabel('Saved project').inputValue()) === 'ci-author-flow');
-  await authorPage.getByLabel('Workflow alias').fill('ci-author-flow');
+  await authorPage.getByLabel('Workflow name').fill('ci-author-flow');
   await authorPage.getByRole('button', { name: 'Stage publication' }).click();
   await authorPage.getByRole('status').filter({ hasText: 'Saved catalog updated' }).waitFor();
   await authorPage.goto(inventoryUrl, { waitUntil: 'domcontentloaded' });
   await draftRow.filter({ hasText: 'Pending activation' }).waitFor();
   assert.equal(await draftRow.getByRole('button').count(), 0);
-  await capture(authorPage, 'workspace-admin/11-pending-activation', '11. Publication is staged and cannot run until an operator activates the workspace.');
+  await capture(authorPage, 'workspace-admin/10-pending-activation', '10. Publication is staged and cannot run until an operator activates the workspace.');
   const ownerCatalog = await (await context.request.get(alicePublicationUrl)).json();
   const publicationPage = await context.newPage();
   await publicationPage.setViewportSize({ width: 1440, height: 900 });
@@ -1164,10 +1166,10 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await publicationPage.locator('#catalog li').filter({ hasText: 'shell-example' }).getByRole('link', { name: 'Publish', exact: true }).click();
   await publicationPage.getByLabel('Saved project').waitFor();
   await eventually('Publication opens with selected draft', async () => (await publicationPage.getByLabel('Saved project').inputValue()) === 'shell-example');
-  await publicationPage.getByLabel('Workflow alias').fill('alice-shell');
+  await publicationPage.getByLabel('Workflow name').fill('alice-shell');
   await publicationPage.getByRole('button', { name: 'Stage publication' }).click();
   await publicationPage.getByRole('status').filter({ hasText: 'Saved catalog updated' }).waitFor();
-  await capture(publicationPage, 'workspace-admin/05-publication-staged', '05. Alice stages a private published alias in the protected Studio UI, pending operator activation.');
+  await capture(publicationPage, 'workspace-admin/11-shell-publication-staged', '11. Alice stages a private published alias in the protected Studio UI, pending operator activation.');
   await publicationPage.close();
   assert.equal((await context.request.post(alicePublicationUrl, {
     headers: { origin: studioA },
@@ -1232,14 +1234,14 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.deepEqual(await json(api + '/v1/workspace/deployment', { headers: alice.headers }), { state: 'current' });
   await deploymentPage.reload({ waitUntil: 'domcontentloaded' });
   await deploymentPage.locator('#deployment-state').filter({ hasText: 'Saved managed definitions match' }).waitFor();
-  await capture(deploymentPage, 'workspace-admin/04-reloaded', '04. After the operator reload, the saved definitions match the loaded API catalog.');
+  await capture(deploymentPage, 'workspace-admin/14-reloaded', '14. After the operator reload, the saved definitions match the loaded API catalog.');
   await deploymentPage.close();
   await draftRow.getByRole('link', { name: 'Publish / Unpublish', exact: true }).click();
   await authorPage.getByRole('button', { name: 'Stage unpublish ci-author-flow', exact: true }).click();
   await authorPage.getByRole('status').filter({ hasText: 'Saved catalog updated' }).waitFor();
   await authorPage.goto(inventoryUrl, { waitUntil: 'domcontentloaded' });
   await draftRow.filter({ hasText: 'Pending removal' }).waitFor();
-  await capture(authorPage, 'workspace-admin/14-pending-removal', '14. Unpublish is staged; the running version remains until operator activation.');
+  await capture(authorPage, 'workspace-admin/15-pending-removal', '15. Unpublish is staged; the running version remains until operator activation.');
 
   const activeBeforeUnpublish = await readFile('workspace-deployed/workspace-a/current/catalog.yaml', 'utf8');
   assert.match(activeBeforeUnpublish, /alice-shell/);
@@ -1264,7 +1266,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await draftRow.filter({ hasText: 'Draft — not published' }).waitFor();
   assert.equal(await draftRow.getByRole('button').count(), 0);
   assert.equal((await fetch(api + '/v1/workspace/workflows/ci-author-flow/runs', post({ message: 'not published' }, alice.headers))).status, 404);
-  await capture(authorPage, 'workspace-admin/18-unpublished', '18. Operator activation removes the runnable version while keeping the saved draft.');
+  await capture(authorPage, 'workspace-admin/16-unpublished', '16. Operator activation removes the runnable version while keeping the saved draft.');
   await authorPage.close();
   await complete('Bob unaffected by Alice edit', await mappedStart(bobPrivate), 'approved-workspace-b', bobPrivate);
   await complete('Team unaffected by Alice edit', await mappedStart(teamHeaders), 'approved-workspace-team', teamHeaders);
@@ -1274,11 +1276,20 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await bobSessionPage.locator('#workspace-name').filter({ hasText: bob.identity.workspace.name }).waitFor();
   await bobSessionPage.locator('#recent-runs').waitFor();
   assert.equal(await bobSessionPage.locator('#identity').innerText(), 'Signed in as ' + bob.identity.name);
-  await capture(bobSessionPage, 'workspace-admin/15-dashboard-bob', '15. Bob sees his own signed-in identity and native HITLy account link.');
-  const revokedStudioSession = await bobContext.request.post(hitly + '/api/session/sign-out', {
-    headers: { origin: hitly }, data: {},
+  await capture(bobSessionPage, 'workspace-admin/17-dashboard-bob', '17. Bob sees his own signed-in identity and native HITLy account link.');
+  const accountPopup = bobSessionPage.waitForEvent('popup');
+  await bobSessionPage.locator('#account-link').click();
+  const nativeAccount = await accountPopup;
+  await nativeAccount.waitForURL(hitly + '/settings/profile');
+  const nativeMenu = nativeAccount.getByRole('button', { name: bob.identity.name, exact: true });
+  await eventually('Native HITLy user menu', async () => {
+    if (await nativeAccount.getByRole('button', { name: 'Sign out', exact: true }).isVisible()) return true;
+    await nativeMenu.click();
+    return false;
   });
-  assert.equal(revokedStudioSession.status(), 200);
+  await nativeAccount.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await nativeAccount.waitForURL(hitly + '/login');
+  await nativeAccount.close();
   assert.equal((await bobContext.request.get(studioB + definitionPath)).status(), 401);
   await bobSessionPage.evaluate(() => window.dispatchEvent(new Event('focus')));
   await bobSessionPage.getByRole('link', { name: 'Sign in with HITLy' }).waitFor();
@@ -1287,7 +1298,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.equal(await bobSessionPage.locator('header #identity').innerText(), 'Sign in required');
   assert.equal(await bobSessionPage.locator('#account-link').isVisible(), false);
   assert.equal(bobSessionPage.url(), bobHome);
-  await capture(bobSessionPage, 'workspace-admin/16-dashboard-signed-out', '16. Native HITLy sign-out removes identity and workspace content.');
+  await capture(bobSessionPage, 'workspace-admin/18-dashboard-signed-out', '18. Native HITLy sign-out removes identity and workspace content.');
 
   console.log('Checking live Infisical credentials for personal and team workspaces');
   // Give Bob and the team their own real HITLy projects, rather than sharing

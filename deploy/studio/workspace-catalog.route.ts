@@ -1,4 +1,5 @@
 import type { RequestHandler } from './$types';
+import { validateWorkflow } from '#lib/schema/validate.js';
 import { readPublication, changePublication, createProject, exportProject, PublicationError } from '#lib/hoverseer/publication.mjs';
 
 // This route inherits Studio's per-request HITLy owner/admin authorization and
@@ -28,7 +29,11 @@ export const POST: RequestHandler = async ({ request }) => {
   try {
     const body = await request.json();
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new PublicationError(400, 'Invalid request body');
-    return Response.json(await (body.action === 'create' ? createProject(storage(), body) : changePublication(storage(), body)), { headers: { 'cache-control': 'no-store' } });
+    const result = body.action === 'create' ? await createProject(storage(), body, (definition: unknown) => {
+      const validation = validateWorkflow(definition);
+      if (!validation.valid) throw new PublicationError(422, 'Invalid workflow: ' + validation.errors.slice(0, 3).map(error => error.message).join('; '));
+    }) : await changePublication(storage(), body);
+    return Response.json(result, { headers: { 'cache-control': 'no-store' } });
   } catch (error) {
     if (error instanceof SyntaxError) return Response.json({ message: 'Invalid JSON body' }, { status: 400 });
     return failed(error);

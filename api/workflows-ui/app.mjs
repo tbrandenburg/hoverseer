@@ -94,7 +94,7 @@ function setup() {
   const requestedRun = runFromPath(window.location.pathname);
   const explicitHome = window.location.pathname === '/' || Boolean(requestedWorkspace && !requestedRun && !window.location.pathname.replace(/\/$/, '').endsWith('/workflows'));
   find('retry-sign-in').addEventListener('click', () => window.location.reload());
-  find('account-link').href = joinedUrl(hitly, 'settings/account');
+  find('account-link').href = joinedUrl(hitly, 'settings/profile');
   find('workspace-switch').href = joinedUrl(hitly, 'inbox');
   const picker = find('workspace-picker');
   picker.addEventListener('change', () => { if (picker.value) window.location.assign(workspacePath(picker.value)); });
@@ -297,7 +297,7 @@ function setup() {
           item.append(button);
         }
         const detail = document.createElement('span');
-        detail.textContent = workspaceMode ? labels[state] : 'Shared workflow';
+        detail.textContent = workspaceMode ? (state === 'pending' && published.length ? 'Pending activation — existing versions remain runnable' : labels[state]) : 'Shared workflow';
         item.append(detail);
         if (canAuthor && state !== 'missing') {
           const actions = document.createElement('div');
@@ -429,6 +429,10 @@ function setup() {
       if (identity.workspaceExecution && !studioUrl) find('execution-context').textContent += ' Workspace administrators manage workflow definitions.';
       find('studio-link').hidden = !studioUrl;
       if (studioUrl) {
+        if (workspaceMode) {
+          find('workflows-card').querySelector('strong').textContent = 'Manage workflows';
+          find('workflows-card').querySelector('span').textContent = 'Create, import, edit, publish or run workflows';
+        }
         find('studio-link').href = studioUrl;
         find('studio-card').href = studioUrl;
         find('studio-card').hidden = false;

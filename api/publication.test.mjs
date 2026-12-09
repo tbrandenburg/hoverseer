@@ -84,3 +84,9 @@ test('publishing a draft cannot replace a different project using the same workf
   await assert.rejects(changePublication(root, { action: 'publish', alias: 'known', project: 'saved', etag }), { status: 409 });
   assert.deepEqual((await readPublication(root)).mapping, { known: 'alpha' });
 });
+
+test('creation runs the supplied Studio validation before creating any project files', async t => {
+  const root = await fixture(t);
+  await assert.rejects(createProject(root, { project: 'rejected', yaml: '' }, () => { throw Error('Schema rejected'); }), /Schema rejected/);
+  assert.ok(!(await readPublication(root)).projects.includes('rejected'));
+});

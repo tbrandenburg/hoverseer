@@ -102,7 +102,7 @@
     </details>
     <details class="publication" id="publication" bind:open={publicationOpen}>
       <summary>Publish or unpublish workflows</summary>
-      <p>Changes here are staged. Only the operator can validate and activate them. Trusted authors may publish shell-executing workflows; review definitions before activation.</p>
+      <p>Publish makes the saved workflow available after operator activation. Unpublish removes it from the runnable inventory after activation, but keeps your draft. Trusted authors may publish shell-executing workflows; review definitions before activation.</p>
       <form onsubmit={(event) => { event.preventDefault(); void stage('publish', alias, selectedProject); }}>
         <label>Saved project
           <select bind:value={selectedProject} disabled={writing}>
@@ -111,7 +111,7 @@
             {/each}
           </select>
         </label>
-        <label>Workflow alias
+        <label>Workflow name
           <input bind:value={alias} required pattern="[a-z0-9]+(-[a-z0-9]+)*" maxlength="80" placeholder="my-workflow" />
         </label>
         <button type="submit" disabled={writing || !selectedProject}>Stage publication</button>
@@ -120,7 +120,7 @@
       <ul>
         {#each Object.entries(saved.mapping) as entry (entry[0])}
           <li>
-            <code>{entry[0]}</code> → {entry[1]}
+            <strong>{entry[1]}</strong> <span>({entry[0]})</span>
             <button type="button" disabled={writing} onclick={() => void stage('unpublish', entry[0])}>Stage unpublish {entry[0]}</button>
           </li>
         {/each}

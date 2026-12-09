@@ -90,18 +90,19 @@ export async function changePublication(root, { action, alias, project, etag } =
   }
 }
 
-export async function createProject(root, { project, yaml } = {}) {
+export async function createProject(root, { project, yaml } = {}, validate = () => {}) {
   if (typeof project !== 'string' || project.length > 60 || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(project) ||
       typeof yaml !== 'string' || yaml.length > 256000) throw new PublicationError(400, 'Invalid project name or YAML');
   const source = yaml.trim() || stringify({
     document: { dsl: '1.0.0', taskQueue: project, workflowType: project, version: '0.1.0', title: project },
     input: { schema: { format: 'json', document: { type: 'object', required: ['message'], properties: { message: { type: 'string' } } } } },
-    do: [{ result: { set: { message: '${ $input.message }' } } }],
+    do: [{ [project]: { do: [{ result: { set: { message: '${ $input.message }' } } }] } }],
   });
   let definition;
   try { definition = parse(source); } catch { throw new PublicationError(422, 'Invalid workflow YAML'); }
   if (typeof definition?.document?.workflowType !== 'string' || !definition.document.workflowType.trim() ||
       typeof definition.document.taskQueue !== 'string' || !definition.document.taskQueue.trim() || !Array.isArray(definition.do) || !definition.do.length) throw new PublicationError(422, 'Workflow document and tasks are required');
+  validate(definition);
   const dir = join(root, project);
   try { await mkdir(dir); } catch (error) {
     if (error.code === 'EEXIST') throw new PublicationError(409, 'Project already exists');
