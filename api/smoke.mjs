@@ -783,7 +783,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await tourPage.locator('#fields input, #fields textarea').nth(1).fill('CI workspace review.');
   assert.equal(await tourPage.locator('#workspace-admin').isVisible(), false);
   assert.equal(await tourPage.locator('#edit-link').isVisible(), true);
-  await tourPage.locator('#projects-list li').filter({ hasText: 'shell-example' }).filter({ hasText: 'Draft — not published' }).waitFor();
+  await tourPage.locator('#catalog li').filter({ hasText: 'shell-example' }).filter({ hasText: 'Draft — not published' }).waitFor();
   assert.equal(await tourPage.getByRole('button', { name: 'shell-example', exact: true }).count(), 0);
   assert.equal((await tourContext.request.get(api + '/v1/workspace/projects', { headers: { 'x-hitly-workspace-id': teamId } })).status(), 403);
   assert.equal((await tourContext.request.get(api + '/v1/workspace/projects', { headers: { 'x-hitly-workspace-id': bob.identity.workspace.id } })).status(), 403);
@@ -1093,9 +1093,10 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   const ownerCatalog = await (await context.request.get(alicePublicationUrl)).json();
   const publicationPage = await context.newPage();
   await publicationPage.setViewportSize({ width: 1440, height: 900 });
-  await publicationPage.goto(studioA + '/workflows/refund-review', { waitUntil: 'domcontentloaded' });
-  await publicationPage.getByText('Publish or unpublish workflows', { exact: true }).click();
-  await publicationPage.getByLabel('Saved project').selectOption('shell-example');
+  await publicationPage.goto(aliceHome + '/workflows', { waitUntil: 'domcontentloaded' });
+  await publicationPage.locator('#catalog li').filter({ hasText: 'shell-example' }).getByRole('link', { name: 'Publish', exact: true }).click();
+  await publicationPage.getByLabel('Saved project').waitFor();
+  await eventually('Publication opens with selected draft', async () => (await publicationPage.getByLabel('Saved project').inputValue()) === 'shell-example');
   await publicationPage.getByLabel('Workflow alias').fill('alice-shell');
   await publicationPage.getByRole('button', { name: 'Stage publication' }).click();
   await publicationPage.getByRole('status').filter({ hasText: 'Saved catalog updated' }).waitFor();
@@ -1183,6 +1184,8 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await bobSessionPage.goto(bobHome, { waitUntil: 'domcontentloaded' });
   await bobSessionPage.locator('#workspace-name').filter({ hasText: bob.identity.workspace.name }).waitFor();
   await bobSessionPage.locator('#recent-runs').waitFor();
+  assert.equal(await bobSessionPage.locator('#identity').innerText(), 'Signed in as ' + bob.identity.name);
+  await capture(bobSessionPage, 'workspace-admin/15-dashboard-bob', '15. Bob sees his own signed-in identity and native HITLy account link.');
   const revokedStudioSession = await bobContext.request.post(hitly + '/api/session/sign-out', {
     headers: { origin: hitly }, data: {},
   });
@@ -1195,6 +1198,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.equal(await bobSessionPage.locator('header #identity').innerText(), 'Sign in required');
   assert.equal(await bobSessionPage.locator('#account-link').isVisible(), false);
   assert.equal(bobSessionPage.url(), bobHome);
+  await capture(bobSessionPage, 'workspace-admin/16-dashboard-signed-out', '16. Native HITLy sign-out removes identity and workspace content.');
 
   console.log('Checking live Infisical credentials for personal and team workspaces');
   // Give Bob and the team their own real HITLy projects, rather than sharing

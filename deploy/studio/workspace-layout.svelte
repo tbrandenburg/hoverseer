@@ -12,14 +12,21 @@
   let writing = $state(false);
   let projectName = $state('');
   let yaml = $state('');
+  let createOpen = $state(false);
+  let publicationOpen = $state(false);
+  let importMode = $state(false);
+  let createMessage = $state('');
   async function createProject() {
+    if (writing) return;
     writing = true;
+    createMessage = '';
     try {
-      const response = await fetch('/api/hoverseer/catalog', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'create', project: projectName, yaml }) });
+      if (importMode && !yaml.trim()) throw Error('Enter workflow YAML to import');
+      const response = await fetch('/api/hoverseer/catalog', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'create', project: projectName, yaml: importMode ? yaml : '' }) });
       const value = await response.json();
       if (!response.ok) throw Error(value.message ?? 'Creation failed');
       window.location.assign('/workflows/' + encodeURIComponent(projectName));
-    } catch (error) { message = error instanceof Error ? error.message : 'Creation failed'; }
+    } catch (error) { createMessage = error instanceof Error ? error.message : 'Creation failed'; }
     finally { writing = false; }
   }
 
@@ -55,7 +62,19 @@
     } finally { writing = false; }
   }
 
-  onMount(() => { if (data.workspaceNamespace) void refresh(); });
+  onMount(async () => {
+    if (!data.workspaceNamespace) return;
+    const params = new URLSearchParams(window.location.search);
+    createOpen = ['#new-workflow', '#import-yaml'].includes(window.location.hash);
+    importMode = window.location.hash === '#import-yaml';
+    publicationOpen = window.location.hash === '#publication';
+    await refresh();
+    const project = params.get('project') ?? '';
+    if (saved.projects.includes(project)) {
+      selectedProject = project;
+      alias = Object.entries(saved.mapping).find(([, value]) => value === project)?.[0] ?? project.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    }
+  });
 </script>
 
 <svelte:head>
@@ -69,16 +88,19 @@
       <span>Save is a draft; publication requires operator activation.</span>
       <a href={data.workflowsUrl}>Back to Hoverseer</a>
     </div>
-    <details class="publication" id="new-workflow">
+    <details class="publication" id="new-workflow" bind:open={createOpen}>
       <summary>New workflow / Import YAML</summary>
       <form onsubmit={(event) => { event.preventDefault(); void createProject(); }}>
-        <label>Project name <input bind:value={projectName} required pattern="[a-z][a-z0-9-]*" maxlength="60" /></label>
-        <label>Workflow YAML (optional for new workflow)<textarea bind:value={yaml} rows="5"></textarea></label>
-        <button type="submit" disabled={writing}>Create workflow</button>
+        <label>Project name <input bind:value={projectName} required pattern="[a-z][a-z0-9]*(-[a-z0-9]+)*" maxlength="60" /></label>
+        <label><input type="checkbox" bind:checked={importMode} /> Import YAML</label>
+        {#if importMode}
+          <label>Workflow YAML<textarea bind:value={yaml} required rows="6"></textarea></label>
+        {/if}
+        <button type="submit" disabled={writing}>{importMode ? 'Import workflow' : 'Create workflow'}</button>
       </form>
-      <p role="status">{message}</p>
+      <p role="status">{createMessage}</p>
     </details>
-    <details class="publication">
+    <details class="publication" id="publication" bind:open={publicationOpen}>
       <summary>Publish or unpublish workflows</summary>
       <p>Changes here are staged. Only the operator can validate and activate them. Trusted authors may publish shell-executing workflows; review definitions before activation.</p>
       <form onsubmit={(event) => { event.preventDefault(); void stage('publish', alias, selectedProject); }}>

@@ -83,8 +83,8 @@ pre { background: #111a26; border-radius: .5rem; margin-bottom: 0; overflow: aut
   .topbar-inner { align-items: flex-start; flex-direction: column; padding-block: .75rem; }
 }
 
-#saved-projects { border-top: 1px solid var(--line); margin-top: 1.25rem; padding-top: 1rem; }
-#saved-projects .lede { font-size: .85rem; }
-#projects-list { list-style: none; padding: 0; margin: .75rem 0 0; display: grid; gap: .75rem; }
-#projects-list li { display: grid; gap: .25rem; overflow-wrap: anywhere; }
-#projects-list span { color: var(--muted); font-size: .8rem; }
+#author-actions { margin-top: .75rem; }
+.inventory-item { display: grid; gap: .45rem; padding: .65rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.inventory-item > span { color: var(--muted); font-size: .85rem; line-height: 1.4; }
+.inventory-actions { display: flex; flex-wrap: wrap; gap: .45rem .8rem; align-items: center; font-size: .85rem; }
+.inventory-actions .secondary { white-space: normal; }
