@@ -49,6 +49,27 @@ async function compose(...args) {
   await exec('docker', ['compose', ...args], { timeout: 180_000, maxBuffer: 2 * 1024 * 1024 });
 }
 
+// Homepage may serve the HTML shell before its client has rendered the cards.
+async function waitForHomepage(page, credentialsEnabled) {
+  await eventually('Rendered Homepage (credentials ' + (credentialsEnabled ? 'enabled' : 'disabled') + ')', async () => {
+    await page.goto('http://localhost:8082/', { waitUntil: 'networkidle' });
+    const workspace = page.locator('a[href="' + api + '/"], a[href="' + api + '"]');
+    const approval = page.locator('a[href="' + hitly + '/"], a[href="' + hitly + '"]');
+    const credentials = page.locator('a[href="http://localhost:8084"], a[href="http://localhost:8084/"]');
+    const body = await page.locator('body').innerText();
+    if (!await workspace.first().isVisible() || !await approval.first().isVisible()
+      || !body.includes('Open workspace') || !body.includes('Review approvals')
+      || !body.includes('Administration and integration') || !body.includes('Workflow API')) return false;
+    if (credentialsEnabled) return await credentials.first().isVisible() && body.includes('Credentials');
+    return await credentials.count() === 0;
+  });
+  // Wait for font/layout and two paint opportunities after visible content.
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+}
+
 async function ready() {
   for (const [label, url] of [
     ['Homepage', 'http://localhost:8082/'],
@@ -165,6 +186,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
       const links = page.locator('a[href="' + target + '"], a[href="' + target + '/"]');
       await links.first().waitFor({ state: 'attached', timeout: 30_000 });
     }
+    assert.equal(await page.locator('a[href*="localhost:8084"]').count(), 0);
   } finally {
     await page.screenshot({ path: artifacts + '/screenshots/homepage.png', fullPage: true });
     console.log('Homepage title:', await page.title());
@@ -627,14 +649,12 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   });
   // A fresh user-facing dashboard must not link to raw administrative ports.
   const finalHome = await context.newPage();
-  await eventually('workspace Homepage ready', async () => {
-    await finalHome.goto('http://localhost:8082/', { waitUntil: 'domcontentloaded' });
-    return (await finalHome.locator('body').innerText()).includes('Administration and integration');
-  });
+  await waitForHomepage(finalHome, false);
   assert.equal(await finalHome.locator('a[href*=":8233"]').count(), 0);
   assert.equal(await finalHome.locator('a[href*=":3000"]').count(), 0);
   await finalHome.screenshot({ path: artifacts + '/screenshots/homepage-multiuser.png', fullPage: true });
-  await finalHome.locator('a[href*="8081/workflows"]').first().waitFor();
+  await finalHome.locator('a[href="' + api + '/"], a[href="' + api + '"]').first().waitFor();
+  assert.equal(await finalHome.locator('a[href*="localhost:8084"]').count(), 0);
   await capture(finalHome, 'operator/01-shared-homepage', '01. The shared infrastructure launchpad, with raw Temporal and legacy Studio ports hidden.');
   await finalHome.close();
   assert.equal(await fetch('http://localhost:8233/', { signal: AbortSignal.timeout(3000) }).then(() => true).catch(() => false), false);
@@ -706,12 +726,17 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await tourPage.locator('#workspace-home').waitFor();
   await tourPage.locator('#workspace-picker').waitFor();
   await tourPage.locator('#recent-list li').first().waitFor();
+  assert.equal(await tourPage.locator('header #identity').innerText(), 'Signed in as ' + alice.identity.name);
+  assert.deepEqual(await tourPage.locator('#workspace-home a:visible strong').allTextContents(), ['Run workflows', 'Review approvals', 'My runs']);
+  await tourPage.locator('#studio-card').waitFor();
+  assert.equal(await tourPage.locator('#workspace-admin').isVisible(), true);
   await capture(tourPage, 'user/03-personal-workspace', '03. Personal workspace home, with tools and the authorized workspace picker.');
   await tourPage.locator('#workspace-picker').selectOption(teamId);
   await tourPage.waitForURL(api + '/w/' + teamId);
   await tourPage.locator('#workspace-name').filter({ hasText: team.identity.workspace.name }).waitFor();
   await tourPage.locator('#workspace-picker').waitFor();
   assert.equal(await tourPage.locator('#studio-card').isVisible(), false);
+  assert.equal(await tourPage.locator('#workspace-admin').isVisible(), false);
   await tourPage.locator('#recent-list li').first().waitFor();
   await capture(tourPage, 'user/04-team-member', '04. Shared workspace as an ordinary member; Studio is not available.');
   await tourPage.locator('#workspace-picker').selectOption(alice.identity.workspace.id);
@@ -720,6 +745,8 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await tourPage.getByRole('button', { name: 'Article review', exact: true }).click();
   await tourPage.locator('#fields input, #fields textarea').nth(0).fill('Scoped approval');
   await tourPage.locator('#fields input, #fields textarea').nth(1).fill('CI workspace review.');
+  assert.equal(await tourPage.locator('#workspace-admin').isVisible(), false);
+  assert.equal(await tourPage.locator('#edit-link').isVisible(), true);
   await capture(tourPage, 'user/05-workflow-input', '05. Choose the article review workflow and enter synthetic inputs.');
   await tourPage.locator('#start').click();
   await tourPage.locator('#run-status').filter({ hasText: 'RUNNING' }).waitFor();
@@ -774,6 +801,8 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   const tourPermalink = await tourPage.locator('#run-permalink').getAttribute('href');
   await tourPage.goto(api + tourPermalink, { waitUntil: 'domcontentloaded' });
   await tourPage.locator('#run-status').filter({ hasText: 'COMPLETED' }).waitFor();
+  assert.equal(await tourPage.locator('#workspace-admin').isVisible(), false);
+  assert.equal(await tourPage.locator('header #identity').innerText(), 'Signed in as ' + alice.identity.name);
   await capture(tourPage, 'user/11-run-bookmark', '11. Reopen the completed run at its workspace-scoped permalink.');
   await tourPage.goto(tourHome, { waitUntil: 'domcontentloaded' });
   await eventually('Completed run appears in personal history', async () => {
@@ -1038,6 +1067,8 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await bobSessionPage.getByRole('link', { name: 'Sign in with HITLy' }).waitFor();
   assert.equal(await bobSessionPage.locator('#workspace-home').isVisible(), false);
   assert.equal(await bobSessionPage.locator('#recent-runs').isVisible(), false);
+  assert.equal(await bobSessionPage.locator('header #identity').innerText(), 'Sign in required');
+  assert.equal(await bobSessionPage.locator('#account-link').isVisible(), false);
   assert.equal(bobSessionPage.url(), bobHome);
 
   console.log('Checking live Infisical credentials for personal and team workspaces');
@@ -1092,7 +1123,13 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   };
   await configureInfisicalServer();
   const vaultOverlay = [...overlay, '-f', 'compose.infisical.yaml'];
-  await compose(...vaultOverlay, 'up', '-d', 'infisical');
+  await compose(...vaultOverlay, 'up', '-d', 'infisical', 'dashboard');
+  const credentialsHome = await context.newPage();
+  await waitForHomepage(credentialsHome, true);
+  assert.equal(await credentialsHome.locator('a[href*=":8233"]').count(), 0);
+  assert.equal(await credentialsHome.locator('a[href*=":3000"]').count(), 0);
+  await capture(credentialsHome, 'operator/03-credentials-enabled', '03. The shared launchpad includes the optional Credentials link only when configured.');
+  await credentialsHome.close();
   await eventually('Infisical', async () => (await fetch('http://localhost:8084/api/status', {
     signal: AbortSignal.timeout(5000),
   })).ok, 240_000);

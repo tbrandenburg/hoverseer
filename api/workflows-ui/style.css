@@ -75,3 +75,10 @@ pre { background: #111a26; border-radius: .5rem; margin-bottom: 0; overflow: aut
 #recent-list { list-style: none; padding: 0; margin: .75rem 0 0; }
 #recent-list li { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem; border-top: 1px solid var(--line); padding: .8rem 0; }
 #recent-list span { color: var(--muted); font-size: .85rem; }
+
+#identity { color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
+.workspace-admin { margin-top: 1.5rem; }
+.workspace-admin .tool-card { margin-top: .75rem; max-width: 24rem; }
+@media (max-width: 42rem) {
+  .topbar-inner { align-items: flex-start; flex-direction: column; padding-block: .75rem; }
+}

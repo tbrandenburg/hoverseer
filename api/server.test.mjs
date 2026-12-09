@@ -98,6 +98,10 @@ test('the workflow UI serves its own assets and exposes catalog revision metadat
   assert.match(page.headers['content-security-policy'], /form-action 'none'/);
   assert.match(page.body, /data-studio="http:\/\/localhost:3000\/"/);
   assert.doesNotMatch(page.body, /test-token/);
+  assert.match(page.body, /<header[\s\S]*id="identity"[\s\S]*<\/header>/);
+  assert.ok(page.body.indexOf('id="workflows-card"') < page.body.indexOf('id="approvals-card"'));
+  assert.ok(page.body.indexOf('id="approvals-card"') < page.body.indexOf('id="runs-card"'));
+  assert.ok(page.body.indexOf('id="runs-card"') < page.body.indexOf('id="studio-card"'));
   const script = await app.inject('/workflows/app.mjs');
   assert.match(script.headers['content-type'], /^text\/javascript/);
   assert.equal((await app.inject('/workflows/style.css')).statusCode, 200);

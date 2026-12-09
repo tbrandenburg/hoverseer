@@ -2,6 +2,8 @@
 # additional namespace; no Docker socket, control plane or auto-provisioning.
 services:
   dashboard:
+    environment:
+      HOMEPAGE_VAR_WORKFLOWS_URL: ${HOVERSEER_WORKSPACE_HOME_URL:-${HOVERSEER_WORKFLOWS_URL:-http://localhost:${HOVERSEER_API_PORT:-8081}/}}
     volumes:
       - ./deploy/dashboard/services.workspaces.yaml:/app/config/services.yaml:ro
   # Raw Temporal Web exposes every namespace; do not publish it in workspace mode.

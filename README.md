@@ -13,7 +13,7 @@ You can start workflows from a web page, the command line, REST, MCP or A2A, so 
 
 ## User journeys
 
-In managed workspace mode, users start at **[localhost:8081](http://localhost:8081/)**. HITLy owns identities, workspace membership and approval permissions. Deployment administrators maintain the shared infrastructure from the host CLI.
+In managed workspace mode, users start at **[localhost:8081](http://localhost:8081/)** (workspace home). The shared infrastructure launchpad at [localhost:8082](http://localhost:8082/) links to it; in single-environment mode, start at that launchpad instead. Credentials is optional and appears only when Infisical is configured. HITLy owns identities, workspace membership and approval permissions. Deployment administrators maintain the shared infrastructure from the host CLI.
 
 Expand each walkthrough for real screenshots from a [successful CI run](https://github.com/tbrandenburg/hoverseer/actions/runs/48148443451) (commit `eacc494`); all accounts and inputs are synthetic. These are reviewed snapshots, not live views. For the latest captures, download the `user-journey` artifact from [Checks](https://github.com/tbrandenburg/hoverseer/actions/workflows/checks.yml).
 
@@ -175,7 +175,7 @@ cd hoverseer
 ./hoverseer docker up     # builds the stack, creates the account and connects approvals
 ```
 
-Open **[localhost:8082](http://localhost:8082)** for the dashboard, then run a workflow that needs no reviewer:
+For this single-environment setup, open **[localhost:8082](http://localhost:8082)** for the shared dashboard and choose **Run workflows** (managed workspace deployments instead start at :8081/). Then run a workflow that needs no reviewer:
 
 ```bash
 ./hoverseer docker start 5000 order-small

@@ -116,6 +116,8 @@ docker_compose() {
   fi
   if grep -q '^INFISICAL_ENCRYPTION_KEY=.' .env; then
     files+=(-f compose.infisical.yaml)
+  elif [[ -n ${HOVERSEER_INFISICAL_UI_URL:-} ]] || grep -q '^HOVERSEER_INFISICAL_UI_URL=.' .env; then
+    files+=(-f compose.dashboard-credentials.yaml)
   fi
   # Native initial signup needs to be enabled only until the initial account
   # exists. The HITLy port is loopback-only during this bootstrap.
