@@ -1,5 +1,5 @@
 import type { RequestHandler } from './$types';
-import { readPublication, changePublication, PublicationError } from '#lib/hoverseer/publication.mjs';
+import { readPublication, changePublication, createProject, PublicationError } from '#lib/hoverseer/publication.mjs';
 
 // This route inherits Studio's per-request HITLy owner/admin authorization and
 // same-origin write checks. There is no public API or privileged reload route.
@@ -22,7 +22,7 @@ export const GET: RequestHandler = async () => {
 export const POST: RequestHandler = async ({ request }) => {
   try {
     const body = await request.json();
-    return Response.json(await changePublication(storage(), body), { headers: { 'cache-control': 'no-store' } });
+    return Response.json(await (body.action === 'create' ? createProject(storage(), body) : changePublication(storage(), body)), { headers: { 'cache-control': 'no-store' } });
   } catch (error) {
     if (error instanceof SyntaxError) return Response.json({ message: 'Invalid JSON body' }, { status: 400 });
     return failed(error);
