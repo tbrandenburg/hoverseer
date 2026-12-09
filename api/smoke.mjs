@@ -1141,6 +1141,26 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await deploymentPage.locator('#deployment-state').filter({ hasText: 'Saved managed definitions match' }).waitFor();
   await capture(deploymentPage, 'workspace-admin/04-reloaded', '04. After the operator reload, the saved definitions match the loaded API catalog.');
   await deploymentPage.close();
+
+  const activeBeforeUnpublish = await readFile('workspace-deployed/workspace-a/current/catalog.yaml', 'utf8');
+  assert.match(activeBeforeUnpublish, /alice-shell/);
+  const publicationAfterDeploy = await (await context.request.get(alicePublicationUrl)).json();
+  assert.equal((await context.request.post(alicePublicationUrl, {
+    headers: { origin: studioA },
+    data: { action: 'unpublish', alias: 'alice-shell', etag: publicationAfterDeploy.etag },
+  })).status(), 200);
+  assert.equal((await json(api + '/v1/workspace/projects', { headers: alice.headers })).find(i => i.project === 'shell-example').state, 'pending-removal');
+  assert.ok((await json(api + '/v1/workspace/workflows', { headers: alice.headers })).some(i => i.name === 'alice-shell'));
+  assert.match(await readFile('workspace-deployed/workspace-a/current/catalog.yaml', 'utf8'), /alice-shell/);
+  await exec('./hoverseer', ['docker', 'reload', 'workspace-a'], { timeout: 180_000 });
+  await eventually('operator unpublishes Alice alias', async () => {
+    const response = await fetch(api + '/v1/workspace/workflows', { headers: alice.headers });
+    return response.ok && !(await response.json()).some(i => i.name === 'alice-shell');
+  });
+  assert.equal((await fetch(api + '/v1/workspace/workflows/alice-shell/runs', post({ message: 'not published' }, alice.headers))).status, 404);
+  assert.ok(!(await json(api + '/v1/workspace/workflows', { headers: bobPrivate })).some(i => i.name === 'bob-staged'));
+  assert.equal((await json(api + '/v1/workspace/projects', { headers: alice.headers })).find(i => i.project === 'shell-example').state, 'unpublished');
+
   await complete('Bob unaffected by Alice edit', await mappedStart(bobPrivate), 'approved-workspace-b', bobPrivate);
   await complete('Team unaffected by Alice edit', await mappedStart(teamHeaders), 'approved-workspace-team', teamHeaders);
   const bobSessionPage = await bobContext.newPage();
