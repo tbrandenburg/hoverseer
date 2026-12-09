@@ -636,6 +636,11 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   Object.assign(process.env, workspaceEnv);
   const overlay = ['-f', 'compose.yaml', '-f', 'compose.workspaces.yaml'];
   await exec('sudo', ['chown', '-R', '1000:1000', 'workspace-data']);
+  // Explicit one-time operator migration: only published projects enter the
+  // immutable worker/API snapshot. Existing pointers are never overwritten.
+  for (const ns of Object.values(namespaces)) {
+    await exec('./hoverseer', ['docker', 'snapshot', 'init', ns], { timeout: 240_000 });
+  }
   // Recreate Temporal too, removing its previously published Web port.
   await compose(...overlay, 'up', '-d', '--no-deps', 'temporal');
   await eventually('Temporal healthy after port removal', async () => {
