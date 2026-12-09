@@ -15,7 +15,7 @@ You can start workflows from a web page, the command line, REST, MCP or A2A, so 
 
 In managed workspace mode, users start at **[localhost:8081](http://localhost:8081/)** (workspace home). The shared infrastructure launchpad at [localhost:8082](http://localhost:8082/) links to it; in single-environment mode, start at that launchpad instead. Credentials is optional and appears only when Infisical is configured. HITLy owns identities, workspace membership and approval permissions. Deployment administrators maintain the shared infrastructure from the host CLI.
 
-Expand each walkthrough for real screenshots from a [successful CI run](https://github.com/tbrandenburg/hoverseer/actions/runs/48148443451) (commit `eacc494`); all accounts and inputs are synthetic. These are reviewed snapshots, not live views. For the latest captures, download the `user-journey` artifact from [Checks](https://github.com/tbrandenburg/hoverseer/actions/workflows/checks.yml).
+Expand each walkthrough for real screenshots from a [successful CI run](https://github.com/tbrandenburg/hoverseer/actions/runs/48381531455) (Checks #116, commit `c4c1be5`); all accounts and inputs are synthetic. These are reviewed snapshots, not live views. For the latest captures, download the `user-journey` artifact from [Checks](https://github.com/tbrandenburg/hoverseer/actions/workflows/checks.yml).
 
 ### Workspace member
 
@@ -26,7 +26,7 @@ Expand each walkthrough for real screenshots from a [successful CI run](https://
 </picture>
 
 <details>
-<summary>Member walkthrough — 12 screenshots</summary>
+<summary>Member walkthrough — 14 screenshots</summary>
 
 **1. Open a workspace bookmark.** Hoverseer requires a live HITLy session before displaying workspace data.
 
@@ -76,6 +76,14 @@ Expand each walkthrough for real screenshots from a [successful CI run](https://
 
 ![Return to the workspace](docs/images/journeys/user/12-my-runs.png)
 
+**13. Run a private workflow.** A different workspace has its own published workflow and input schema.
+
+![Private workflow input](docs/images/journeys/user/13-private-workflow-input.png)
+
+**14. Inspect the private run.** The execution completes in its own workspace.
+
+![Private workflow result](docs/images/journeys/user/14-private-workflow-result.png)
+
 </details>
 
 ### Workspace owner / administrator
@@ -87,23 +95,103 @@ Expand each walkthrough for real screenshots from a [successful CI run](https://
 </picture>
 
 <details>
-<summary>Workspace administrator walkthrough — 4 screenshots</summary>
+<summary>Workspace administrator walkthrough — 24 screenshots</summary>
 
-**1. Manage membership.** A workspace owner uses native HITLy team settings to invite and manage users.
+**1. Manage membership.** Use native HITLy settings to invite and manage workspace users.
 
 ![Manage membership](docs/images/journeys/workspace-admin/01-memberships.png)
 
-**2. Edit and save in Studio.** The owner edits a workflow in the protected Studio instance. Saved YAML is scoped to the workspace.
+**2. Open the workflow inventory.** Manage workflows shows drafts and published workflows together.
 
-![Edit and save in Studio](docs/images/journeys/workspace-admin/02-studio-save.png)
+![Open the workflow inventory](docs/images/journeys/workspace-admin/04-initial-inventory.png)
 
-**3. Saved changes awaiting deployment.** The workspace home shows that the saved definitions differ from the loaded API catalog.
+**3. Create a workflow.** New workflow opens a dialog in the dashboard. Enter a name, then choose Create & edit.
 
-![Saved changes awaiting deployment](docs/images/journeys/workspace-admin/03-awaiting-deployment.png)
+![Create a workflow](docs/images/journeys/workspace-admin/05-new-workflow.png)
 
-**4. Verify deployment.** After operator validation and reload, the saved definitions match the loaded API catalog.
+**4. Edit and save.** The protected graphical editor opens directly. Save the new workflow.
 
-![Verify deployment](docs/images/journeys/workspace-admin/04-reloaded.png)
+![Edit and save](docs/images/journeys/workspace-admin/06-edit-new-draft.png)
+
+**5. Return to the inventory.** Back to Hoverseer returns to the same inventory; the saved draft can be edited, exported or published.
+
+![Return to the inventory](docs/images/journeys/workspace-admin/07-export-draft.png)
+
+**6. Reopen the saved draft.** Edit opens the same saved definition, including the previous changes.
+
+![Reopen the saved draft](docs/images/journeys/workspace-admin/20-reopen-draft.png)
+
+**7. Import YAML.** Paste YAML or choose a file in the dashboard dialog, then select Import & edit.
+
+![Import YAML](docs/images/journeys/workspace-admin/08-import-yaml.png)
+
+**8. Stage publication.** Choose a runnable name. The dialog explains that operator activation is still required.
+
+![Stage publication](docs/images/journeys/workspace-admin/22-publication-dialog.png)
+
+**9. Await activation.** The draft is not runnable until the deployment administrator validates and activates it.
+
+![Await activation](docs/images/journeys/workspace-admin/10-pending-activation.png)
+
+**10. Stage another workflow.** The existing shell example can also be staged under a private runnable name.
+
+![Stage another workflow](docs/images/journeys/workspace-admin/11-shell-publication-staged.png)
+
+**11. Run the activated workflow.** After operator activation, enter the workflow input and start the run.
+
+![Run the activated workflow](docs/images/journeys/workspace-admin/12-ready-run-input.png)
+
+**12. Inspect the result.** The newly authored workflow completes and returns the supplied message.
+
+![Inspect the result](docs/images/journeys/workspace-admin/13-completed-authored-run.png)
+
+**13. Verify deployment.** The workspace home confirms the saved catalog matches the loaded API catalog.
+
+![Verify deployment](docs/images/journeys/workspace-admin/14-reloaded.png)
+
+**14. Stage removal.** Unpublish keeps the draft but stages removal of its runnable name.
+
+![Stage removal](docs/images/journeys/workspace-admin/23-unpublish-dialog.png)
+
+**15. Await removal.** The active version remains runnable until the operator activates removal.
+
+![Await removal](docs/images/journeys/workspace-admin/15-pending-removal.png)
+
+**16. Return to draft.** The saved workflow remains editable and exportable after removal.
+
+![Return to draft](docs/images/journeys/workspace-admin/16-unpublished.png)
+
+**17. Check member access.** An ordinary member can run published workflows but cannot author.
+
+![Check member access](docs/images/journeys/workspace-admin/09-member-inventory.png)
+
+**18. Check signed-in identity.** Bob sees his own HITLy identity, distinct from the workspace.
+
+![Check signed-in identity](docs/images/journeys/workspace-admin/17-dashboard-bob.png)
+
+**19. Sign out.** Native HITLy sign-out removes identity and private workspace content.
+
+![Sign out](docs/images/journeys/workspace-admin/18-dashboard-signed-out.png)
+
+**20. Handle duplicate names.** The dashboard reports the conflict without discarding the entered name.
+
+![Handle duplicate names](docs/images/journeys/workspace-admin/19-create-conflict.png)
+
+**21. Handle invalid YAML.** The import dialog keeps the input available for correction.
+
+![Handle invalid YAML](docs/images/journeys/workspace-admin/21-import-error.png)
+
+**22. Create on a narrow screen.** The dashboard dialog fits a 390-pixel viewport.
+
+![Create on a narrow screen](docs/images/journeys/workspace-admin/24-narrow-create.png)
+
+**23. Edit an existing workflow.** The workspace owner can also edit a previously published workflow in protected Studio.
+
+![Edit an existing workflow](docs/images/journeys/workspace-admin/02-studio-save.png)
+
+**24. Check saved changes.** The workspace home warns that saved changes have not been activated.
+
+![Check saved changes](docs/images/journeys/workspace-admin/03-awaiting-deployment.png)
 
 </details>
 
@@ -116,7 +204,7 @@ Expand each walkthrough for real screenshots from a [successful CI run](https://
 </picture>
 
 <details>
-<summary>Deployment administrator walkthrough — 2 screenshots and CLI</summary>
+<summary>Deployment administrator walkthrough — 4 screenshots and CLI</summary>
 
 **1. Shared Homepage.** One shared launchpad links to the application and administrative tools. Raw Temporal Web and legacy Studio ports are hidden in workspace mode.
 
@@ -125,6 +213,14 @@ Expand each walkthrough for real screenshots from a [successful CI run](https://
 **2. Optional credential access.** Infisical can restrict machine identity access to a workspace's credential project. No secret values are shown.
 
 ![Optional credential access](docs/images/journeys/operator/02-optional-vault-access.png)
+
+**3. Credentials enabled.** The shared launchpad shows the optional Credentials link when configured.
+
+![Credentials enabled](docs/images/journeys/operator/03-credentials-enabled.png)
+
+**4. Shared legacy mode.** The workflow inventory explains that private authoring and workspace publication are not supported in this mode.
+
+![Legacy mode](docs/images/journeys/operator/00-legacy-mode.png)
 
 Provision and maintain workspaces on the deployment host (not through the browser):
 
