@@ -54,6 +54,15 @@ export async function savedCatalogState(loaded, catalogFile, storageDir) {
 
 /** Author-only inventory. A loaded catalog is not proof of worker health. */
 export async function savedProjects(loaded, storageDir) {
+  let requested = new Set();
+  try {
+    const mapping = parse(await readFile(join(storageDir, 'catalog.yaml'), 'utf8'));
+    if (mapping && typeof mapping === 'object' && !Array.isArray(mapping)) requested = new Set(Object.values(mapping));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    // Legacy storage has no catalog.yaml under its workflow directory.
+    requested = new Set(loaded.map(item => item.project));
+  }
   const projects = new Map(loaded.map(item => [item.project, { project: item.project, state: 'missing' }]));
   for (const directory of await readdir(storageDir, { withFileTypes: true })) {
     const project = directory.name;
@@ -69,7 +78,9 @@ export async function savedProjects(loaded, storageDir) {
     }
     const revision = createHash('sha256').update(source).digest('hex');
     const entries = loaded.filter(item => item.project === project);
-    const state = !entries.length ? 'unpublished' : entries.every(item => item.revision === revision) ? 'loaded' : 'changed';
+    const state = !entries.length
+      ? (requested.has(project) ? 'pending' : 'unpublished')
+      : (!requested.has(project) ? 'pending-removal' : entries.every(item => item.revision === revision) ? 'loaded' : 'changed');
     projects.set(project, { project, state });
   }
   return [...projects.values()].sort((a, b) => a.project.localeCompare(b.project));

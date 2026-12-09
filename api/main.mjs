@@ -29,6 +29,7 @@ if (process.argv[2] !== '--check-catalog' && process.env.HOVERSEER_RUN_HISTORY =
 const workspaceExecutions = await loadWorkspaceExecutions(mapping, {
   historyNamespaces,
   root: process.env.HOVERSEER_WORKSPACE_ROOT ?? '/workspace-data',
+  deployedRoot: process.env.HOVERSEER_WORKSPACE_DEPLOYED_ROOT ?? '/workspace-deployed',
   createClient: namespace => new Client({ connection, namespace }),
 });
 // The operator preflight reads the same files and validates the same catalogs as

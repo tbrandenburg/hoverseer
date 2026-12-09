@@ -636,6 +636,11 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   Object.assign(process.env, workspaceEnv);
   const overlay = ['-f', 'compose.yaml', '-f', 'compose.workspaces.yaml'];
   await exec('sudo', ['chown', '-R', '1000:1000', 'workspace-data']);
+  // Explicit one-time operator migration: only published projects enter the
+  // immutable worker/API snapshot. Existing pointers are never overwritten.
+  for (const ns of Object.values(namespaces)) {
+    await exec('./hoverseer', ['docker', 'snapshot', 'init', ns], { timeout: 240_000 });
+  }
   // Recreate Temporal too, removing its previously published Web port.
   await compose(...overlay, 'up', '-d', '--no-deps', 'temporal');
   await eventually('Temporal healthy after port removal', async () => {
@@ -721,11 +726,16 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
       await assert.rejects(exec('docker', ['compose', 'exec', '-T', 'temporal', 'temporal', 'workflow', 'describe',
         '--namespace', other, '--workflow-id', execution.workflowId], { timeout: 15_000 }));
     }
-    const shell = await exec('docker', ['compose', 'exec', '-T', 'temporal', 'temporal', 'workflow', 'execute',
-      '--namespace', namespace, '--type', 'shellExample', '--task-queue', 'shellExample',
-      '--workflow-id', 'scoped-shell-' + randomUUID(), '--input', JSON.stringify({ message: 'shell-' + namespace })],
-    { timeout: 120_000, maxBuffer: 1024 * 1024 });
-    assert.match(shell.stdout, new RegExp('shell-' + namespace));
+    // Only Bob published this shell in his workspace catalog. Unpublished
+    // shell projects in Alice/team are deliberately absent from Zigflow's
+    // deployed snapshot, even though their drafts are saved in Studio.
+    if (namespace === 'workspace-b') {
+      const shell = await exec('docker', ['compose', 'exec', '-T', 'temporal', 'temporal', 'workflow', 'execute',
+        '--namespace', namespace, '--type', 'shellExample', '--task-queue', 'shellExample',
+        '--workflow-id', 'scoped-shell-' + randomUUID(), '--input', JSON.stringify({ message: 'shell-' + namespace })],
+      { timeout: 120_000, maxBuffer: 1024 * 1024 });
+      assert.match(shell.stdout, new RegExp('shell-' + namespace));
+    }
   }
   // A contiguous user journey from an unauthenticated bookmark to the same
   // completed approval run, using a fresh browser session and real services.
@@ -988,6 +998,19 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.equal((await fetch(api + '/v1/studio-access/workspace-a', { headers: auth })).status, 401);
   const oldStudio = await fetch(studio + definitionPath, { signal: AbortSignal.timeout(3000) }).catch(() => null);
   assert.ok(!oldStudio || !oldStudio.ok, 'Legacy Studio must no longer expose workflow data');
+  const alicePublicationUrl = studioA + '/api/hoverseer/catalog';
+  assert.equal((await fetch(alicePublicationUrl)).status, 401);
+  assert.equal((await bobContext.request.get(alicePublicationUrl)).status(), 403);
+  assert.equal((await context.request.get(studioTeam + '/api/hoverseer/catalog')).status(), 403);
+  const initialPublication = await (await context.request.get(alicePublicationUrl)).json();
+  assert.ok(initialPublication.projects.includes('shell-example'));
+  assert.equal((await context.request.post(alicePublicationUrl, {
+    headers: { origin: studioB }, data: { action: 'publish', alias: 'untrusted', project: 'shell-example', etag: initialPublication.etag },
+  })).status(), 403, 'Cross-origin catalog mutation denied');
+  assert.equal((await bobContext.request.post(alicePublicationUrl, {
+    headers: { origin: studioA }, data: { action: 'publish', alias: 'untrusted', project: 'shell-example', etag: initialPublication.etag },
+  })).status(), 403, 'Cross-workspace author mutation denied');
+
 
   const studioHomePage = await context.newPage();
   await studioHomePage.goto(studioA + '/workflows/refund-review', { waitUntil: 'domcontentloaded' });
@@ -1065,6 +1088,49 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.equal(independentSave.status(), 200);
   const priorCatalog = await json(api + '/v1/workspace/workflows', { headers: alice.headers });
   assert.equal(priorCatalog.find(item => item.name === 'refund-review').inputSchema.properties.extra, undefined);
+  // Real author publication updates only the desired catalog. The API and
+  // worker still see their old, immutable deployed snapshot.
+  const ownerCatalog = await (await context.request.get(alicePublicationUrl)).json();
+  const publicationPage = await context.newPage();
+  await publicationPage.setViewportSize({ width: 1440, height: 900 });
+  await publicationPage.goto(studioA + '/workflows/refund-review', { waitUntil: 'domcontentloaded' });
+  await publicationPage.getByText('Publish or unpublish workflows', { exact: true }).click();
+  await publicationPage.getByLabel('Saved project').selectOption('shell-example');
+  await publicationPage.getByLabel('Workflow alias').fill('alice-shell');
+  await publicationPage.getByRole('button', { name: 'Stage publication' }).click();
+  await publicationPage.getByRole('status').filter({ hasText: 'Saved catalog updated' }).waitFor();
+  await capture(publicationPage, 'workspace-admin/05-publication-staged', '05. Alice stages a private published alias in the protected Studio UI, pending operator activation.');
+  await publicationPage.close();
+  assert.equal((await context.request.post(alicePublicationUrl, {
+    headers: { origin: studioA },
+    data: { action: 'publish', alias: 'stale-author', project: 'shell-example', etag: ownerCatalog.etag },
+  })).status(), 409, 'Concurrent stale author edit refused');
+  assert.ok(!(await json(api + '/v1/workspace/workflows', { headers: alice.headers })).some(i => i.name === 'alice-shell'));
+  assert.ok(!(await json(api + '/v1/workspace/workflows', { headers: bobPrivate })).some(i => i.name === 'alice-shell'));
+  assert.equal((await fetch(api + '/v1/workspace/workflows/alice-shell/runs', post({ message: 'denied' }, bobPrivate))).status, 404);
+  const stagedProjects = await json(api + '/v1/workspace/projects', { headers: alice.headers });
+  assert.equal(stagedProjects.find(p => p.project === 'shell-example').state, 'pending');
+
+  // Bob independently stages an alias and a schema change; reloading the
+  // shared API for Alice must never deploy Bob's saved changes.
+  const bobPublication = await (await bobContext.request.get(studioB + '/api/hoverseer/catalog')).json();
+  assert.equal((await bobContext.request.post(studioB + '/api/hoverseer/catalog', {
+    headers: { origin: studioB },
+    data: { action: 'publish', alias: 'bob-staged', project: 'shell-example', etag: bobPublication.etag },
+  })).status(), 200);
+  const bobEdited = structuredClone(beforeBob);
+  bobEdited.input.schema.document.properties.bobPending = { type: 'string' };
+  assert.equal((await bobContext.request.put(studioB + definitionPath, {
+    headers: { origin: studioB }, data: bobEdited,
+  })).status(), 200);
+  await compose(...overlay, 'restart', 'api');
+  await eventually('API restart preserves pending workspace aliases and schemas', async () => {
+    const response = await fetch(api + '/v1/workspace/workflows', { headers: alice.headers });
+    return response.ok && !(await response.json()).some(i => i.name === 'alice-shell');
+  });
+  const bobAfterRestart = await json(api + '/v1/workspace/workflows', { headers: bobPrivate });
+  assert.ok(!bobAfterRestart.some(i => i.name === 'bob-staged'));
+  assert.equal(bobAfterRestart.find(i => i.name === 'refund-review').inputSchema.properties.bobPending, undefined);
   await complete('Bob unaffected by pending deployment', await mappedStart(bobPrivate), 'approved-workspace-b', bobPrivate);
   await exec('./hoverseer', ['docker', 'reload', 'workspace-a'], { timeout: 180_000 });
   await eventually('workspace catalog reloaded from edited YAML', async () => {
@@ -1075,11 +1141,41 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.equal(independentRefund.inputSchema.properties.extra.type, 'string');
   assert.equal((await fetch(api + '/v1/workflows/refund-review/runs', post(refund, alice.headers))).status, 409);
   await complete('protected Studio edited execution', await json(api + independentRefund.startUrl, post({ ...refund, extra: 'private schema' }, alice.headers), 202), 'approved-protected-edit', alice.headers);
+  const deployedAlice = await json(api + '/v1/workspace/workflows', { headers: alice.headers });
+  const publishedShell = deployedAlice.find(i => i.name === 'alice-shell');
+  assert.equal(publishedShell.startUrl, '/v1/workspace/workflows/alice-shell/runs');
+  assert.equal((await fetch(api + publishedShell.startUrl, post({ message: 'denied' }, bobPrivate))).status, 404);
+  assert.ok(!(await json(api + '/v1/workspace/workflows', { headers: bobPrivate })).some(i => i.name === 'alice-shell' || i.name === 'bob-staged'));
+  assert.ok(!(await json(api + '/v1/workflows')).some(i => i.name === 'alice-shell'));
+  const publishedRun = await json(api + publishedShell.startUrl, post({ message: 'published-alice' }, alice.headers), 202);
+  const publishedResult = await complete('Alice published private shell', publishedRun, undefined, alice.headers);
+  assert.match(JSON.stringify(publishedResult.result), /published-alice/);
+  assert.equal((await json(api + '/v1/workspace/projects', { headers: alice.headers })).find(i => i.project === 'shell-example').state, 'loaded');
   assert.deepEqual(await json(api + '/v1/workspace/deployment', { headers: alice.headers }), { state: 'current' });
   await deploymentPage.reload({ waitUntil: 'domcontentloaded' });
   await deploymentPage.locator('#deployment-state').filter({ hasText: 'Saved managed definitions match' }).waitFor();
   await capture(deploymentPage, 'workspace-admin/04-reloaded', '04. After the operator reload, the saved definitions match the loaded API catalog.');
   await deploymentPage.close();
+
+  const activeBeforeUnpublish = await readFile('workspace-deployed/workspace-a/current/catalog.yaml', 'utf8');
+  assert.match(activeBeforeUnpublish, /alice-shell/);
+  const publicationAfterDeploy = await (await context.request.get(alicePublicationUrl)).json();
+  assert.equal((await context.request.post(alicePublicationUrl, {
+    headers: { origin: studioA },
+    data: { action: 'unpublish', alias: 'alice-shell', etag: publicationAfterDeploy.etag },
+  })).status(), 200);
+  assert.equal((await json(api + '/v1/workspace/projects', { headers: alice.headers })).find(i => i.project === 'shell-example').state, 'pending-removal');
+  assert.ok((await json(api + '/v1/workspace/workflows', { headers: alice.headers })).some(i => i.name === 'alice-shell'));
+  assert.match(await readFile('workspace-deployed/workspace-a/current/catalog.yaml', 'utf8'), /alice-shell/);
+  await exec('./hoverseer', ['docker', 'reload', 'workspace-a'], { timeout: 180_000 });
+  await eventually('operator unpublishes Alice alias', async () => {
+    const response = await fetch(api + '/v1/workspace/workflows', { headers: alice.headers });
+    return response.ok && !(await response.json()).some(i => i.name === 'alice-shell');
+  });
+  assert.equal((await fetch(api + '/v1/workspace/workflows/alice-shell/runs', post({ message: 'not published' }, alice.headers))).status, 404);
+  assert.ok(!(await json(api + '/v1/workspace/workflows', { headers: bobPrivate })).some(i => i.name === 'bob-staged'));
+  assert.equal((await json(api + '/v1/workspace/projects', { headers: alice.headers })).find(i => i.project === 'shell-example').state, 'unpublished');
+
   await complete('Bob unaffected by Alice edit', await mappedStart(bobPrivate), 'approved-workspace-b', bobPrivate);
   await complete('Team unaffected by Alice edit', await mappedStart(teamHeaders), 'approved-workspace-team', teamHeaders);
   const bobSessionPage = await bobContext.newPage();

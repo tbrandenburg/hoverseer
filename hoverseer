@@ -11,6 +11,7 @@ Usage
   ./hoverseer docker workspace add WORKSPACE_ID
   ./hoverseer docker workspace list
   ./hoverseer docker workspace status|check WORKSPACE_ID
+  ./hoverseer docker snapshot init WORKSPACE_NAMESPACE
   ./hoverseer docker configure|reload WORKSPACE_NAMESPACE
   ./hoverseer kubernetes build|up|configure|reload|forward
   ./hoverseer docker|kubernetes start WORKFLOW_TYPE JSON [--task-queue QUEUE]
@@ -188,6 +189,15 @@ workspace_suffix() {
 
 # Read-only operator diagnostics for the generated registry. No user passwords,
 # secret values, Docker socket in the browser, or new administration service.
+
+configured_workspace_namespaces() {
+  if [[ -f .workspaces/ids.json ]]; then
+    node --input-type=module -e 'import { workspaceEntries } from "./deploy/workspaces.mjs"; import { readFileSync } from "node:fs"; for (const x of workspaceEntries(JSON.parse(readFileSync(".workspaces/ids.json", "utf8")))) console.log(x.namespace)'
+  else
+    node --input-type=module -e 'import { readFileSync } from "node:fs"; import { parseEnv } from "node:util"; const env = parseEnv(readFileSync(".env", "utf8")); const raw = process.env.HOVERSEER_WORKSPACE_NAMESPACES || env.HOVERSEER_WORKSPACE_NAMESPACES || "{}"; for (const name of Object.values(JSON.parse(raw))) { if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(name)) throw Error("Invalid workspace namespace"); console.log(name); }'
+  fi
+}
+
 generated_workspace_list() {
   node --input-type=module -e 'import { workspaceEntries } from "./deploy/workspaces.mjs"; import { readFileSync } from "node:fs"; for (const e of workspaceEntries(JSON.parse(readFileSync(".workspaces/ids.json", "utf8")))) console.log(e.id + "\t" + e.namespace + "\t" + e.origin);'
 }
@@ -235,6 +245,63 @@ generated_workspace_check() {
     return 1
   fi
   printf '%s\n' 'HITLy approval binding: verified'
+}
+
+
+# Only the operator CLI can write the deployed snapshot volume. Live API and
+# workers mount it read-only; protected Studio mounts the separate draft tree.
+
+snapshot_lock() {
+  local ns=$1
+  mkdir -p -m 755 workspace-deployed "workspace-deployed/$ns"
+  if [[ -L workspace-deployed || ! -d workspace-deployed ||
+        -L workspace-deployed/$ns || ! -d workspace-deployed/$ns ]]; then
+    printf '%s\n' 'Invalid deployed snapshot directory.' >&2
+    return 2
+  fi
+  snapshot_lock_path="workspace-deployed/$ns/.operator-lock"
+  if ! mkdir "$snapshot_lock_path"; then
+    printf 'Workspace %s already has an operator activation (or a stale lock).\n' "$ns" >&2
+    return 2
+  fi
+  trap 'rmdir -- "$snapshot_lock_path"' EXIT
+}
+
+snapshot_run() {
+  local ns=$1 action=$2
+  shift 2
+  mkdir -p -m 755 workspace-deployed
+  if [[ -L workspace-deployed || ! -d workspace-deployed ]]; then
+    printf '%s\n' 'Invalid deployed snapshot root.' >&2
+    return 2
+  fi
+  docker_compose run --rm --no-deps -T --user "$(id -u):$(id -g)" \
+    -v "$PWD/workspace-deployed:/snapshot-output" \
+    -e HOVERSEER_SNAPSHOT_OUTPUT=/snapshot-output api node snapshot.mjs "$action" "$ns" "$@"
+}
+
+snapshot_validate() {
+  local ns=$1 digest=$2 suffix
+  suffix=$(workspace_suffix "$ns")
+  docker_compose run --rm --no-deps -T \
+    -v "$PWD/workspace-deployed:/snapshot-output:ro" "studio-$suffix" sh -ec '
+      for file in /snapshot-output/"$1"/releases/"$2"/*/workflow.yaml; do
+        [ -f "$file" ] || continue
+        zigflow validate --disable-telemetry "$file"
+      done
+    ' sh "$ns" "$digest"
+}
+
+snapshot_init() {
+  local ns=$1 digest
+  if [[ -L workspace-deployed/$ns/current ]]; then
+    snapshot_run "$ns" init
+    return
+  fi
+  digest=$(snapshot_run "$ns" prepare | tail -n 1)
+  snapshot_validate "$ns" "$digest"
+  snapshot_run "$ns" activate "$digest"
+  printf '%s\n' "Initialized deployed snapshot: $ns"
 }
 
 validate_studio() {
@@ -312,6 +379,16 @@ import_workflow() {
 }
 
 case "$backend:$action" in
+  docker:snapshot)
+    require_env
+    if [[ $# != 4 || $3 != init || ! -n $4 ]]; then usage; exit 2; fi
+    suffix=$(workspace_suffix "$4")
+    target=$4
+    if [[ -f .workspaces/ids.json ]]; then target=$suffix; else target=workspace-$suffix; fi
+    docker_compose build api studio
+    snapshot_lock "$target"
+    snapshot_init "$target"
+    ;;
   docker:workspace)
     require_env
     case "${3:-}" in
@@ -352,10 +429,30 @@ case "$backend:$action" in
     printf '\n' >&2
     printf '%s\n%s\n' "$email" "$password" | node deploy/provision-workspace.mjs "$4"
     unset email password
+    suffix=$(workspace_suffix "$4")
+    # Provisioning uses private umask for secrets. Runtime snapshots must be
+    # traversable by the unprivileged API and Zigflow container users.
+    umask 022
+    docker_compose build api studio
+    snapshot_init "$suffix"
     docker_compose up -d --build
     ;;
   docker:up)
     require_env
+    if workspace_mode; then
+      mkdir -p -m 755 workspace-deployed
+      if [[ -L workspace-deployed || ! -d workspace-deployed ]]; then
+        printf '%s\n' 'Invalid deployed snapshot root.' >&2
+        exit 2
+      fi
+      while IFS= read -r ns; do
+        [[ -n $ns ]] || continue
+        if [[ ! -L workspace-deployed/$ns/current ]]; then
+          printf 'Workspace %s needs operator snapshot initialization: ./hoverseer docker snapshot init %s\n' "$ns" "$ns" >&2
+          exit 2
+        fi
+      done < <(configured_workspace_namespaces)
+    fi
     docker_compose up -d --build
     bootstrap_hitly
     ;;
@@ -377,8 +474,12 @@ case "$backend:$action" in
       suffix=$(workspace_suffix "$3")
       local_target=$3
       if [[ -f .workspaces/ids.json ]]; then local_target=$suffix; fi
+      snapshot_lock "$local_target"
       docker_compose exec -T api node main.mjs --check-catalog "$local_target" --require-idle
-      validate_studio "studio-$suffix"
+      digest=$(snapshot_run "$local_target" prepare | tail -n 1)
+      snapshot_validate "$local_target" "$digest"
+      snapshot_run "$local_target" verify "$digest"
+      snapshot_run "$local_target" activate "$digest"
       docker_compose restart "zigflow-$suffix" api
     elif workspace_mode; then
       printf '%s\n' 'Use ./hoverseer docker reload WORKSPACE_NAMESPACE.' >&2

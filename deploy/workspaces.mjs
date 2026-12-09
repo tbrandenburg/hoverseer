@@ -43,9 +43,11 @@ export function renderCompose(ids) {
     '    environment:',
     '      HOVERSEER_WORKSPACE_NAMESPACES: ' + q(q(mapping)),
     '      HOVERSEER_WORKSPACE_ROOT: /workspace-data',
+    '      HOVERSEER_WORKSPACE_DEPLOYED_ROOT: /workspace-deployed',
     '      HOVERSEER_WORKSPACE_STUDIO_URLS: ' + q(q(urls)),
     '    volumes:',
     '      - ./workspace-data:/workspace-data:ro',
+    '      - ./workspace-deployed:/workspace-deployed:ro',
   ];
   for (const { id, namespace: ns, port, origin } of entries) {
     lines.push(
@@ -61,13 +63,13 @@ export function renderCompose(ids) {
       '      - "127.0.0.1:' + port + ':3000"',
       '  zigflow-' + ns + ':',
       '    image: ghcr.io/zigflow/zigflow:0.18.1',
-      '    command: [run, --disable-telemetry, --dir, /workflows, --glob, "*/workflow.yaml"]',
+      '    command: [run, --disable-telemetry, --dir, /workspace-deployed/current, --glob, "*/workflow.yaml"]',
       '    environment:',
       '      TEMPORAL_ADDRESS: temporal:7233',
       '      TEMPORAL_NAMESPACE: ' + ns,
       '      WORKFLOW_FILE: ""',
       '    volumes:',
-      '      - ./workspace-data/' + ns + ':/workflows:ro',
+      '      - ./workspace-deployed/' + ns + ':/workspace-deployed:ro',
       '    depends_on:',
       '      temporal:',
       '        condition: service_healthy',

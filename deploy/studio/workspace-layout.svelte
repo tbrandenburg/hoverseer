@@ -1,8 +1,49 @@
 <script lang="ts">
   import favicon from '#lib/assets/favicon.svg';
+  import { onMount } from 'svelte';
   import type { LayoutData } from './$types';
 
   let { children, data }: { children: import('svelte').Snippet; data: LayoutData } = $props();
+  type Catalog = { mapping: Record<string, string>; projects: string[]; etag: string };
+  let saved = $state<Catalog>({ mapping: {}, projects: [], etag: '' });
+  let selectedProject = $state('');
+  let alias = $state('');
+  let message = $state('');
+  let writing = $state(false);
+
+  async function refresh() {
+    try {
+      const response = await fetch('/api/hoverseer/catalog', { cache: 'no-store' });
+      const value = await response.json();
+      if (!response.ok) throw Error(value.message ?? 'Saved catalog unavailable');
+      saved = value;
+      if (!saved.projects.includes(selectedProject)) selectedProject = saved.projects[0] ?? '';
+    } catch (error) {
+      message = error instanceof Error ? error.message : 'Saved catalog unavailable';
+    }
+  }
+
+  async function stage(action: 'publish' | 'unpublish', name: string, project?: string) {
+    if (writing || !saved.etag) return;
+    writing = true;
+    message = '';
+    try {
+      const response = await fetch('/api/hoverseer/catalog', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action, alias: name, project, etag: saved.etag }),
+      });
+      const value = await response.json();
+      if (!response.ok) throw Error(value.message ?? 'Publication failed');
+      saved = value;
+      message = 'Saved catalog updated. An operator must validate and activate this workspace before runs change.';
+    } catch (error) {
+      message = error instanceof Error ? error.message : 'Publication failed';
+      await refresh();
+    } finally { writing = false; }
+  }
+
+  onMount(() => { if (data.workspaceNamespace) void refresh(); });
 </script>
 
 <svelte:head>
@@ -13,9 +54,36 @@
   <div class="workspace-mode">
     <div class="workspace-bar">
       <strong>Workspace: {data.workspaceName}</strong>
-      <span>Save writes YAML; an administrator validates and reloads to deploy.</span>
+      <span>Save is a draft; publication requires operator activation.</span>
       <a href={data.workflowsUrl}>Back to Hoverseer</a>
     </div>
+    <details class="publication">
+      <summary>Publish or unpublish workflows</summary>
+      <p>Changes here are staged. Only the operator can validate and activate them. Trusted authors may publish shell-executing workflows; review definitions before activation.</p>
+      <form onsubmit={(event) => { event.preventDefault(); void stage('publish', alias, selectedProject); }}>
+        <label>Saved project
+          <select bind:value={selectedProject} disabled={writing}>
+            {#each saved.projects as project (project)}
+              <option value={project}>{project}</option>
+            {/each}
+          </select>
+        </label>
+        <label>Workflow alias
+          <input bind:value={alias} required pattern="[a-z0-9]+(-[a-z0-9]+)*" maxlength="80" placeholder="my-workflow" />
+        </label>
+        <button type="submit" disabled={writing || !selectedProject}>Stage publication</button>
+        <button type="button" disabled={writing} onclick={() => void refresh()}>Refresh</button>
+      </form>
+      <ul>
+        {#each Object.entries(saved.mapping) as entry (entry[0])}
+          <li>
+            <code>{entry[0]}</code> → {entry[1]}
+            <button type="button" disabled={writing} onclick={() => void stage('unpublish', entry[0])}>Stage unpublish</button>
+          </li>
+        {/each}
+      </ul>
+      <p role="status">{message}</p>
+    </details>
     {@render children()}
   </div>
 {:else}
@@ -27,4 +95,11 @@
   .workspace-bar { box-sizing: border-box; display: flex; align-items: center; flex-wrap: wrap; gap: .4rem 1rem; min-height: 3rem; padding: .5rem 1rem; font: 13px ui-sans-serif, system-ui, sans-serif; background: #e2e8f0; color: #334155; border-bottom: 1px solid #cbd5e1; }
   .workspace-bar a { color: #075985; margin-left: auto; }
   .workspace-mode :global(.editor) { height: calc(100vh - 3rem); }
+  .publication { font: 13px ui-sans-serif, system-ui, sans-serif; border-bottom: 1px solid #cbd5e1; padding: .55rem 1rem; background: #f8fafc; color: #1e293b; }
+  .publication summary { cursor: pointer; font-weight: 650; }
+  .publication p { margin: .6rem 0; }
+  .publication form { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem; }
+  .publication label { display: grid; gap: .25rem; }
+  .publication select, .publication input, .publication button { padding: .4rem; font: inherit; }
+  .publication li { margin: .3rem 0; }
 </style>

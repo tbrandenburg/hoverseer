@@ -9,3 +9,6 @@ cruncher/.env.infisical-*
 # Disposable full-stack smoke artifacts
 /smoke-artifacts/
 /workspace-data/
+
+# Operator-owned immutable snapshots; never commit deployed definitions.
+/workspace-deployed/

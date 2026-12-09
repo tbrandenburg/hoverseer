@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, rm, cp } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parseWorkspaceNamespaces, routeRuns, loadWorkspaceExecutions } from './execution.mjs';
@@ -58,8 +58,13 @@ test('workspace catalogs can have different aliases and schemas', async t => {
       input: { schema: { format: 'json', document: { type } } },
     }));
   }
+  for (const ns of ['workspace-a', 'workspace-b']) {
+    await mkdir(join(root, ns, 'current'));
+    await cp(join(root, ns, 'catalog.yaml'), join(root, ns, 'current', 'catalog.yaml'));
+    await cp(join(root, ns, 'project'), join(root, ns, 'current', 'project'), { recursive: true });
+  }
   const entries = await loadWorkspaceExecutions(new Map([['a', 'workspace-a'], ['b', 'workspace-b']]), {
-    root, createClient: () => ({ workflow: {} }),
+    root, deployedRoot: root, createClient: () => ({ workflow: {} }),
   });
   assert.deepEqual(entries.get('a').catalog.map(({ name, inputSchema }) => ({ name, inputSchema })), [{ name: 'only-a', inputSchema: { type: 'string' } }]);
   assert.deepEqual(entries.get('b').catalog.map(({ name, inputSchema }) => ({ name, inputSchema })), [{ name: 'only-b', inputSchema: { type: 'number' } }]);
