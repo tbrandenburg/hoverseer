@@ -726,11 +726,16 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
       await assert.rejects(exec('docker', ['compose', 'exec', '-T', 'temporal', 'temporal', 'workflow', 'describe',
         '--namespace', other, '--workflow-id', execution.workflowId], { timeout: 15_000 }));
     }
-    const shell = await exec('docker', ['compose', 'exec', '-T', 'temporal', 'temporal', 'workflow', 'execute',
-      '--namespace', namespace, '--type', 'shellExample', '--task-queue', 'shellExample',
-      '--workflow-id', 'scoped-shell-' + randomUUID(), '--input', JSON.stringify({ message: 'shell-' + namespace })],
-    { timeout: 120_000, maxBuffer: 1024 * 1024 });
-    assert.match(shell.stdout, new RegExp('shell-' + namespace));
+    // Only Bob published this shell in his workspace catalog. Unpublished
+    // shell projects in Alice/team are deliberately absent from Zigflow's
+    // deployed snapshot, even though their drafts are saved in Studio.
+    if (namespace === 'workspace-b') {
+      const shell = await exec('docker', ['compose', 'exec', '-T', 'temporal', 'temporal', 'workflow', 'execute',
+        '--namespace', namespace, '--type', 'shellExample', '--task-queue', 'shellExample',
+        '--workflow-id', 'scoped-shell-' + randomUUID(), '--input', JSON.stringify({ message: 'shell-' + namespace })],
+      { timeout: 120_000, maxBuffer: 1024 * 1024 });
+      assert.match(shell.stdout, new RegExp('shell-' + namespace));
+    }
   }
   // A contiguous user journey from an unauthenticated bookmark to the same
   // completed approval run, using a fresh browser session and real services.
