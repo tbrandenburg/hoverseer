@@ -411,6 +411,7 @@ case "$backend:$action" in
     printf '\n' >&2
     printf '%s\n%s\n' "$email" "$password" | node deploy/provision-workspace.mjs "$4"
     unset email password
+    suffix=$(workspace_suffix "$4")
     docker_compose build api studio
     snapshot_init "$suffix"
     docker_compose up -d --build
