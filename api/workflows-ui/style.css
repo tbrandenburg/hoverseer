@@ -110,3 +110,5 @@ button:disabled { opacity: .55; cursor: not-allowed; }
   #author-dialog { width: calc(100% - 1rem); max-height: calc(100% - 1rem); }
   .dialog-controls button { flex: 1; }
 }
+
+#author-message.error { color: #ffb4a9; }

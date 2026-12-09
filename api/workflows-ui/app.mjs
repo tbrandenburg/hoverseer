@@ -181,6 +181,7 @@ function setup() {
     authorProject = project;
     authorState = undefined;
     authorForm.reset();
+    authorMessage.classList.remove('error');
     authorMessage.textContent = '';
     showAuthorFeedback('');
     const publication = mode === 'publication';
@@ -224,6 +225,7 @@ function setup() {
   async function submitAuthor(body) {
     if (!authorDialog.open || authorBusy || rechecking) return;
     authorPending(true);
+    authorMessage.classList.remove('error');
     authorMessage.textContent = 'Saving…';
     try {
       const value = await authorRequest(body);
@@ -236,6 +238,7 @@ function setup() {
       showAuthorFeedback('Saved catalog updated. ' + change + body.alias + '. An operator must validate and activate this workspace before runs change.');
       await loadCatalog();
     } catch (error) {
+      authorMessage.classList.add('error');
       authorMessage.textContent = error.message;
       // Do not silently retry a stale publication; refresh and require a new confirmation.
       if (authorMode === 'publication' && error.status === 409) {
@@ -257,6 +260,11 @@ function setup() {
   authorDialog.addEventListener('close', () => {
     if (!authorDialog.open) { authorForm.reset(); authorMessage.textContent = ''; }
   });
+  for (const control of [authorName, authorYaml]) {
+    control.addEventListener('input', () => {
+      if (!authorBusy && authorMode !== 'publication') authorMessage.textContent = '';
+    });
+  }
   authorFile.addEventListener('change', async () => {
     const file = authorFile.files[0];
     if (!file) return;

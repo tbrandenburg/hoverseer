@@ -1125,6 +1125,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await authorPage.locator('#author-message').filter({ hasText: 'Project already exists' }).waitFor();
   await capture(authorPage, 'workspace-admin/19-create-conflict', '19. A duplicate name is rejected in the dashboard dialog without losing the input.');
   await authorPage.getByLabel('Project name').fill('ci-author-flow');
+  assert.equal(await authorPage.locator('#author-message').textContent(), '');
   assert.equal(authorPage.url(), inventoryUrl);
   assert.equal(await authorPage.locator('#author-dialog').isVisible(), true);
   await capture(authorPage, 'workspace-admin/05-new-workflow', '05. Create a new draft without manually writing catalog files.');
@@ -1162,6 +1163,9 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await authorPage.locator('#author-message').filter({ hasText: 'Invalid workflow YAML' }).waitFor();
   await capture(authorPage, 'workspace-admin/21-import-error', '21. Invalid YAML stays in the dialog for correction.');
   await authorPage.getByLabel('Workflow YAML', { exact: true }).fill(source);
+  assert.equal(await authorPage.locator('#author-message').textContent(), '');
+  await authorPage.locator('#author-yaml-file').setInputFiles({ name: 'workflow.yaml', mimeType: 'application/yaml', buffer: Buffer.from(source) });
+  await eventually('YAML file input populated', async () => (await authorPage.getByLabel('Workflow YAML', { exact: true }).inputValue()) === source);
   assert.equal(authorPage.url(), inventoryUrl);
   await capture(authorPage, 'workspace-admin/08-import-yaml', '08. Import the exported YAML as an independent draft.');
   await authorPage.getByRole('button', { name: 'Import & edit', exact: true }).click();
