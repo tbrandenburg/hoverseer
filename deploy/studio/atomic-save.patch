@@ -9,7 +9,7 @@
 +import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
  import path from 'node:path';
  import process from 'node:process';
- 
+
 @@ -136,7 +137,15 @@
    async save(name: string, workflow: ZigflowWorkflow): Promise<void> {
      const file = this.#fileFor(name);
@@ -25,7 +25,7 @@
 +      await rm(temp, { force: true });
 +    }
    }
- 
+
    async remove(name: string): Promise<void> {
 --- a/src/lib/server/workflowStore.test.ts
 +++ b/src/lib/server/workflowStore.test.ts
@@ -41,7 +41,7 @@
 @@ -61,7 +61,33 @@
      expect(await store.load('sample')).toEqual(workflow);
    });
- 
+
 -  it('throws WorkflowNotFoundError for a missing workflow', async () => {
 +  it('keeps the previous or complete next workflow readable during saves', async () => {
 +    const first = sample();
