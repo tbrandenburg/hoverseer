@@ -89,6 +89,8 @@ test('candidate release contents are immutable after preparation', async t => {
   const { drafts, deployed } = await fixture(t);
   const id = await prepareSnapshot(drafts, deployed, 'workspace-a');
   await verifySnapshot(drafts, deployed, 'workspace-a', id);
-  const source = await readFile(join(deployed, 'workspace-a', 'releases', id, 'catalog.yaml'), 'utf8');
+  const release = join(deployed, 'workspace-a', 'releases', id);
+  assert.equal((await stat(release)).mode & 0o777, 0o755, 'API/worker users must traverse the release');
+  const source = await readFile(join(release, 'catalog.yaml'), 'utf8');
   assert.equal(source, 'alpha: alpha\n');
 });
