@@ -10,6 +10,18 @@
   let alias = $state('');
   let message = $state('');
   let writing = $state(false);
+  let projectName = $state('');
+  let yaml = $state('');
+  async function createProject() {
+    writing = true;
+    try {
+      const response = await fetch('/api/hoverseer/catalog', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'create', project: projectName, yaml }) });
+      const value = await response.json();
+      if (!response.ok) throw Error(value.message ?? 'Creation failed');
+      window.location.assign('/workflows/' + encodeURIComponent(projectName));
+    } catch (error) { message = error instanceof Error ? error.message : 'Creation failed'; }
+    finally { writing = false; }
+  }
 
   async function refresh() {
     try {
@@ -57,6 +69,15 @@
       <span>Save is a draft; publication requires operator activation.</span>
       <a href={data.workflowsUrl}>Back to Hoverseer</a>
     </div>
+    <details class="publication" id="new-workflow">
+      <summary>New workflow / Import YAML</summary>
+      <form onsubmit={(event) => { event.preventDefault(); void createProject(); }}>
+        <label>Project name <input bind:value={projectName} required pattern="[a-z][a-z0-9-]*" maxlength="60" /></label>
+        <label>Workflow YAML (optional for new workflow)<textarea bind:value={yaml} rows="5"></textarea></label>
+        <button type="submit" disabled={writing}>Create workflow</button>
+      </form>
+      <p role="status">{message}</p>
+    </details>
     <details class="publication">
       <summary>Publish or unpublish workflows</summary>
       <p>Changes here are staged. Only the operator can validate and activate them. Trusted authors may publish shell-executing workflows; review definitions before activation.</p>
