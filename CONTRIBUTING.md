@@ -59,3 +59,7 @@ docker compose down -v
 ```
 
 Do not run the smoke test against an existing installation or real credentials. See [AGENTS.md](AGENTS.md) for the CI development contract.
+
+### Release version
+
+Update the root `VERSION` file together with the API and Cruncher package versions and lockfiles when cutting a release. The dashboard headers read the root version, and the API test suite checks that the package metadata agrees. Rebuild the API image and recreate the dashboard when upgrading; the Kubernetes configuration includes the same version file in its dashboard ConfigMap. Development builds between releases display the current release version rather than an invented new version.

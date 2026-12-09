@@ -21,6 +21,7 @@ configMapGenerator:
       - gateway/openapi.json
   - name: dashboard-config
     files:
+      - VERSION
       - deploy/dashboard/settings.yaml
       - deploy/dashboard/services.yaml
       - deploy/dashboard/widgets.yaml

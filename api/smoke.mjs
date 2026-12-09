@@ -16,6 +16,7 @@ import { configureInfisicalServer, provisionInfisical } from '../tests/smoke/inf
 
 const exec = promisify(execFile);
 const api = 'http://localhost:8081';
+const releaseVersion = 'v' + (await readFile(new URL('../VERSION', import.meta.url), 'utf8')).trim();
 const studio = 'http://localhost:3000';
 const hitly = 'http://localhost:3001';
 const artifacts = 'smoke-artifacts';
@@ -57,6 +58,8 @@ async function waitForHomepage(page, credentialsEnabled) {
     const approval = page.locator('a[href="' + hitly + '/"], a[href="' + hitly + '"]');
     const credentials = page.locator('a[href="http://localhost:8084"], a[href="http://localhost:8084/"]');
     const body = await page.locator('body').innerText();
+    const versionHeader = page.locator('.information-widget-greeting').getByText('Hoverseer ' + releaseVersion, { exact: true });
+    if (!await versionHeader.isVisible()) return false;
     if (!await workspace.first().isVisible() || !await approval.first().isVisible()
       || !body.includes('Open workspace') || !body.includes('Review approvals')
       || !body.includes('Administration and integration') || !body.includes('Workflow API')) return false;
@@ -300,6 +303,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await page.goto(api + '/workflows', { waitUntil: 'domcontentloaded' });
   await page.locator('#workspace-name').filter({ hasText: team.identity.workspace.name }).waitFor();
   await page.locator('#execution-context').filter({ hasText: 'Shared / legacy mode' }).waitFor();
+  assert.equal(await page.locator('header #hoverseer-version').innerText(), releaseVersion);
   await page.locator('#catalog .workflow-choice').first().waitFor();
   assert.equal(await page.locator('#author-actions').isVisible(), false);
   await capture(page, 'operator/00-legacy-mode', '00. Shared legacy mode explains that workspace publication is not available.');
@@ -750,6 +754,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   const tourHome = api + '/w/' + alice.identity.workspace.id;
   await tourPage.goto(tourHome, { waitUntil: 'domcontentloaded' });
   await tourPage.getByRole('link', { name: 'Sign in with HITLy' }).waitFor();
+  assert.equal(await tourPage.locator('header #hoverseer-version').innerText(), releaseVersion);
   await capture(tourPage, 'user/01-sign-in-required', '01. A bookmarked workspace requires a valid HITLy session.');
   const loginPopup = tourPage.waitForEvent('popup');
   await tourPage.getByRole('link', { name: 'Sign in with HITLy' }).click();
@@ -769,6 +774,7 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await tourPage.locator('#workspace-picker').waitFor();
   await tourPage.locator('#recent-list li').first().waitFor();
   assert.equal(await tourPage.locator('header #identity').innerText(), 'Signed in as ' + alice.identity.name);
+  assert.equal(await tourPage.locator('header #hoverseer-version').innerText(), releaseVersion);
   assert.deepEqual(await tourPage.locator('#workspace-home a:visible strong').allTextContents(), ['Manage workflows', 'Review approvals', 'My runs']);
   await tourPage.locator('#studio-card').waitFor();
   assert.equal(await tourPage.locator('#workspace-admin').isVisible(), true);
