@@ -1,0 +1,11 @@
+--- a/apps/app/components/app-shell.tsx
++++ b/apps/app/components/app-shell.tsx
+@@ -18,2 +18,4 @@
+   const { user, workspaces, workspace, role } = await getAppContext()
++  const hoverseerOrigin = process.env.HOVERSEER_PUBLIC_URL
++  const hoverseerHome = hoverseerOrigin ? new URL('/w/' + encodeURIComponent(workspace.id), hoverseerOrigin).href : null
+   // Nav gating reads the tier entitlements map (single helper; no plan
+@@ -49,2 +51,3 @@
+         </Suspense>
++        {hoverseerHome ? <div className="border-b border-zinc-200 px-6 py-2 text-sm dark:border-zinc-800"><a href={hoverseerHome} className="underline">Back to Hoverseer · {workspace.name}</a></div> : null}
+         {showVerifyBanner ? <UnverifiedEmailBanner /> : null}

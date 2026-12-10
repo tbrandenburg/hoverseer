@@ -222,9 +222,13 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.equal((await fetch(api + '/v1/me', { headers: { authorization: 'Bearer invalid-session' } })).status, 401);
   async function register(ctx, name, email) {
     const password = 'Smoke-' + randomUUID();
+    const unconfirmed = await ctx.request.post(hitly + '/api/auth/sign-up/email', {
+      headers: { origin: hitly }, data: { name, email, password },
+    });
+    assert.equal(unconfirmed.status(), 400, 'HITLy requires age confirmation');
     const response = await ctx.request.post(hitly + '/api/auth/sign-up/email', {
       headers: { origin: hitly },
-      data: { name, email, password },
+      data: { name, email, password, ageConfirmed: true },
     });
     assert.ok(response.ok(), 'HITLy signup: HTTP ' + response.status());
     const token = response.headers()['set-auth-token'] ?? (await response.json()).token;
@@ -962,9 +966,12 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   assert.equal(approvalHref, hitly + '/inbox?workspaceId=' + teamId);
   await page.locator('#approvals-card').click();
   await page.getByRole('button', { name: 'Open workspace inbox' }).waitFor();
-  assert.equal(await page.getByRole('heading', { name: 'Open ' + team.identity.workspace.name + ' approvals' }).count(), 1);
+  assert.equal(await page.getByRole('heading', { name: 'Open ' + team.identity.workspace.name + ' inbox' }).count(), 1);
+  assert.equal((await (await context.request.get(api + '/v1/me')).json()).workspace.id, alice.identity.workspace.id);
   await page.getByRole('button', { name: 'Open workspace inbox' }).click();
   await page.getByRole('heading', { name: 'Inbox', exact: true }).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('workspaceId'), teamId);
+  assert.equal(await page.locator('form[method="get"] input[name="workspaceId"]').inputValue(), teamId);
   assert.equal((await (await context.request.get(api + '/v1/me')).json()).workspace.id, teamId);
   assert.equal(await page.getByRole('link', { name: 'Back to Hoverseer · ' + team.identity.workspace.name }).getAttribute('href'), teamHome);
   const deniedInbox = await context.request.get(hitly + '/inbox?workspaceId=' + bob.identity.workspace.id);

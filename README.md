@@ -273,6 +273,8 @@ cd hoverseer
 ./hoverseer docker up     # builds the stack, creates the account and connects approvals
 ```
 
+On first startup, confirm that you meet HITLy's minimum age requirement when prompted; see the [deployment guide](docs/DEPLOYMENT.md#docker-compose) for noninteractive setup.
+
 For this single-environment setup, open **[localhost:8082](http://localhost:8082)** for the shared dashboard and choose **Run workflows** (managed workspace deployments instead start at :8081/). Then run a workflow that needs no reviewer:
 
 ```bash
