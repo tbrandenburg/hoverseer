@@ -1137,12 +1137,28 @@ test('real Hoverseer stack', { timeout: 15 * 60_000 }, async t => {
   await capture(authorPage, 'workspace-admin/05-new-workflow', '05. Create a new draft without manually writing catalog files.');
   await authorPage.getByRole('button', { name: 'Create & edit', exact: true }).click();
   await authorPage.waitForURL(studioA + '/workflows/ci-author-flow');
-  await authorPage.getByRole('textbox', { name: 'Title', exact: true }).fill('CI authored workflow');
-  await authorPage.getByRole('button', { name: 'Save', exact: true }).click();
-  await eventually('New workflow browser save', async () => {
-    const response = await context.request.get(studioA + '/api/workflows/ci-author-flow');
-    return response.ok() && (await response.json()).document.title === 'CI authored workflow';
-  });
+  const authorDefinitionUrl = studioA + '/api/workflows/ci-author-flow';
+  try {
+    const title = authorPage.getByRole('textbox', { name: 'Title', exact: true });
+    await title.waitFor();
+    await authorPage.waitForFunction(() => document.querySelector('[data-testid="save-status"]')?.textContent?.trim() === 'All changes saved');
+    await title.fill('CI authored workflow');
+    await authorPage.waitForFunction(() => document.querySelector('[data-testid="save-status"]')?.textContent?.trim() === 'Unsaved changes');
+    // Wait for the actual browser PUT, not a racing GET while Studio writes.
+    const [saved] = await Promise.all([
+      authorPage.waitForResponse(response => response.url() === authorDefinitionUrl && response.request().method() === 'PUT'),
+      authorPage.getByRole('button', { name: 'Save', exact: true }).click(),
+    ]);
+    assert.equal(saved.status(), 200, 'Studio browser save HTTP status');
+    assert.equal((await saved.json()).document.title, 'CI authored workflow', 'Studio browser save response title');
+    await authorPage.waitForFunction(() => document.querySelector('[data-testid="save-status"]')?.textContent?.trim() === 'All changes saved');
+    const persisted = await context.request.get(authorDefinitionUrl);
+    assert.equal(persisted.status(), 200, 'Read saved workflow');
+    assert.equal((await persisted.json()).document.title, 'CI authored workflow', 'Saved workflow title on disk');
+  } catch (error) {
+    await authorPage.screenshot({ path: artifacts + '/screenshots/author-save-failed.png', fullPage: true }).catch(() => {});
+    throw error;
+  }
   await capture(authorPage, 'workspace-admin/06-edit-new-draft', '06. Edit and save the newly created workflow in Studio.');
   await authorPage.getByRole('link', { name: 'Back to Hoverseer' }).click();
   await authorPage.waitForURL(inventoryUrl);

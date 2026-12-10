@@ -10,7 +10,7 @@ RUN curl -fsSL --retry 3 -o /tmp/studio.tar.gz "https://codeload.github.com/zigf
     && npm ci
 COPY nodes/ ./hoverseer-nodes/
 COPY deploy/studio/ActivityNodeForm.svelte deploy/studio/nodes.ts ./src/lib/hoverseer/
-COPY deploy/studio/hoverseer-nodes.patch /tmp/hoverseer-nodes.patch
+COPY deploy/studio/hoverseer-nodes.patch deploy/studio/atomic-save.patch /tmp/
 RUN mv src/hooks.server.ts src/hooks.upstream.server.ts
 COPY deploy/studio/workspace-hooks.server.ts ./src/hooks.server.ts
 COPY deploy/studio/workspace-layout.server.ts ./src/routes/+layout.server.ts
@@ -18,6 +18,8 @@ COPY deploy/studio/workspace-layout.svelte ./src/routes/+layout.svelte
 COPY api/publication.mjs ./src/lib/hoverseer/publication.mjs
 COPY deploy/studio/workspace-catalog.route.ts ./src/routes/api/hoverseer/catalog/+server.ts
 RUN patch --batch --fuzz=0 -p1 < /tmp/hoverseer-nodes.patch \
+    && patch --batch --fuzz=0 -p1 < /tmp/atomic-save.patch \
+    && npm test -- src/lib/server/workflowStore.test.ts \
     && npm run build \
     && npm prune --omit=dev
 

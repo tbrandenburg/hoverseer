@@ -277,17 +277,3 @@
 +    </div>
 +  )
 +}
---- /dev/null
-+++ b/apps/app/app/api/v1/workspaces/route.ts
-@@ -0,0 +1,11 @@
-+import { NextResponse } from 'next/server'
-+import { requireApiWorkspace } from '@/lib/api-session'
-+
-+// Read-only membership discovery for Hoverseer; no extra identity store.
-+export async function GET() {
-+  const ctx = await requireApiWorkspace()
-+  if (!ctx.ok) return ctx.error
-+  return NextResponse.json({
-+    workspaces: ctx.workspaces.map(({ id, name, role }) => ({ id, name, role })),
-+  }, { headers: { 'Cache-Control': 'no-store' } })
-+}
