@@ -147,7 +147,7 @@ bootstrap_hitly() (
     return 0
   fi
   output=$(grep -E '^HITLY_ADMIN_(EMAIL|PASSWORD)=' .env |
-    docker_compose exec -T hotl node --input-type=module -e "$(cat deploy/bootstrap-hitly.mjs)" -- "$account" "$project")
+    docker_compose exec -T hotl node --input-type=module -e "$(cat deploy/bootstrap-hitly.mjs)" -- "$account" "$project" "${HITLY_ADMIN_AGE_CONFIRMED:-0}")
   tmp=$(mktemp .env.XXXXXX)
   trap 'rm -f -- "$tmp"' EXIT
   if [[ $project == 1 ]]; then
@@ -439,6 +439,17 @@ case "$backend:$action" in
     ;;
   docker:up)
     require_env
+    if grep -qx 'HITLY_ADMIN_BOOTSTRAP=1' .env && [[ ${HITLY_ADMIN_AGE_CONFIRMED:-0} != 1 ]]; then
+      if [[ -t 0 ]]; then
+        printf '%s' 'I confirm I am 13 or over (and meet the local minimum age) for the initial HITLy account. Type yes: ' >&2
+        read -r age_confirmation || age_confirmation=''
+        if [[ $age_confirmation == yes ]]; then HITLY_ADMIN_AGE_CONFIRMED=1; fi
+      fi
+      if [[ ${HITLY_ADMIN_AGE_CONFIRMED:-0} != 1 ]]; then
+        printf '%s\n' 'Initial HITLy account requires age confirmation. For noninteractive setup, set HITLY_ADMIN_AGE_CONFIRMED=1 only if you can make that confirmation.' >&2
+        exit 2
+      fi
+    fi
     if workspace_mode; then
       mkdir -p -m 755 workspace-deployed
       if [[ -L workspace-deployed || ! -d workspace-deployed ]]; then

@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { parseEnv } from 'node:util';
 
 const base = 'http://localhost:3001';
-const [createAccount, createProject] = process.argv.slice(1);
+const [createAccount, createProject, ageConfirmed] = process.argv.slice(1);
 const name = 'Hoverseer approvals';
 const description = 'Managed by Hoverseer initial Docker provisioning';
 
@@ -35,7 +35,8 @@ async function main() {
 
   let token;
   if (createAccount === '1') {
-    const signup = await auth('sign-up', { name: 'Hoverseer Admin', email, password });
+    if (ageConfirmed !== '1') throw new Error('Initial account age confirmation required');
+    const signup = await auth('sign-up', { name: 'Hoverseer Admin', email, password, ageConfirmed: true });
     token = await sessionToken(signup);
     // Recover an interrupted setup only with successful native authentication.
     if (!token && ![400, 409, 422].includes(signup.status) && !signup.ok) {

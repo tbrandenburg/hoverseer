@@ -61,7 +61,8 @@ jobs:
       - name: Build and start real stack
         run: |
           ./hoverseer init
-          ./hoverseer docker up
+          # Synthetic test-only account; exercise upstream's required confirmation.
+          HITLY_ADMIN_AGE_CONFIRMED=1 ./hoverseer docker up
       - name: Exercise full stack
         run: make smoke
       - name: Upload chronological journey
